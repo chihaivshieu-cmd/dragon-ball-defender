@@ -7,7 +7,9 @@ const SAVE_KEY = 'db_two_side_defender_save_v1';
 export function getDefaultSave() {
   return {
     version: 1,
-    gold: 0,
+    gold: 999999,
+    testFullGoldV1: true,
+    equippedForm: null, // tự động mặc hình thái/trang phục cao nhất vừa nâng cấp!
     highestStage: 1,
     currentStage: 1,
     selectedCharacter: 'goku',
@@ -38,6 +40,7 @@ export function getDefaultSave() {
       skill_ssb: 0,
       skill_ui: 0,
       skill_ssj5: 0,
+      skill_angel_blue: 0,
     },
     settings: {
       musicVolume: 0.5,
@@ -74,13 +77,22 @@ export class SaveManager {
       if (!raw) return def;
       const parsed = JSON.parse(raw);
       if (!parsed || typeof parsed !== 'object') return def;
-      return {
+      const merged = {
         ...def,
         ...parsed,
         claimedQuests: { ...(parsed.claimedQuests || {}) },
         upgrades: { ...def.upgrades, ...(parsed.upgrades || {}) },
         settings: { ...def.settings, ...(parsed.settings || {}) },
       };
+      // Cấp sẵn 999,999 Vàng test theo yêu cầu Project Owner cho cả save cũ trên PC & Mobile!
+      if (!merged.testFullGoldV1) {
+        merged.gold = Math.max(merged.gold || 0, 999999);
+        merged.testFullGoldV1 = true;
+        try {
+          localStorage.setItem(SAVE_KEY, JSON.stringify(merged));
+        } catch {}
+      }
+      return merged;
     } catch {
       return def;
     }

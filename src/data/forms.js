@@ -1,6 +1,6 @@
 /**
- * Hệ thống 7 Cấp Tiến Hóa Super Saiyan — GIỮ TRẠNG THÁI ĐẾN CUỐI TRẬN!
- * Mỗi cấp mở khóa tuần tự: SSJ1 -> SSJ2 -> SSJ3 -> SSJ4 -> SSG Red -> SSB Blue -> Ultra Instinct
+ * Hệ thống 9 Cấp Tiến Hóa & Trang Phục Super Saiyan — GIỮ TRẠNG THÁI & TRANG PHỤC ĐẾN CUỐI TRẬN!
+ * Mỗi cấp gắn đúng hình ảnh người dùng cung cấp + bộ trang phục chiến đấu riêng biệt!
  */
 export const SAIYAN_FORMS = [
   {
@@ -9,7 +9,7 @@ export const SAIYAN_FORMS = [
     shortName: 'SSJ 1',
     name: 'Super Saiyan 1',
     banner: 'SUPER SAIYAN 1!',
-    kiCost: 40,
+    kiCost: 35,
     bossDamageMult: 1.5,
     attackSpeedMult: 1.16,
     pierceBonus: 1,
@@ -29,7 +29,7 @@ export const SAIYAN_FORMS = [
     shortName: 'SSJ 2',
     name: 'Super Saiyan 2',
     banner: 'SUPER SAIYAN 2!',
-    kiCost: 45,
+    kiCost: 40,
     bossDamageMult: 1.85,
     attackSpeedMult: 1.24,
     pierceBonus: 2,
@@ -40,15 +40,16 @@ export const SAIYAN_FORMS = [
     idleSheet: 'assets/characters/goku/ssj2/idle_sheet.png',
     punchSprite: 'assets/characters/goku/ssj2/punch.png',
     punchSheet: 'assets/characters/goku/ssj2/punch_sheet.png',
+    splash: 'assets/characters/goku/splashes/ss2.jpg',
     hasLightning: true,
   },
   {
     id: 'ssj3',
     upgradeId: 'skill_ssj3',
     shortName: 'SSJ 3',
-    name: 'Super Saiyan 3',
+    name: 'Super Saiyan 3 (Tóc Dài Huyền Thoại)',
     banner: 'SUPER SAIYAN 3!',
-    kiCost: 50,
+    kiCost: 45,
     bossDamageMult: 2.25,
     attackSpeedMult: 1.30,
     pierceBonus: 2,
@@ -59,15 +60,16 @@ export const SAIYAN_FORMS = [
     idleSheet: 'assets/characters/goku/ssj3/idle_sheet.png',
     punchSprite: 'assets/characters/goku/ssj3/punch.png',
     punchSheet: 'assets/characters/goku/ssj3/punch_sheet.png',
+    splash: 'assets/characters/goku/splashes/ss3.jpg',
     hasLightning: true,
   },
   {
     id: 'ssj4',
     upgradeId: 'skill_ssj4',
     shortName: 'SSJ 4',
-    name: 'Super Saiyan 4',
+    name: 'Super Saiyan 4 (Giáp Lông Đỏ & Đuôi)',
     banner: 'SUPER SAIYAN 4!',
-    kiCost: 55,
+    kiCost: 50,
     bossDamageMult: 2.70,
     attackSpeedMult: 1.36,
     pierceBonus: 3,
@@ -78,6 +80,7 @@ export const SAIYAN_FORMS = [
     idleSheet: 'assets/characters/goku/ssj4/idle_sheet.png',
     punchSprite: 'assets/characters/goku/ssj4/punch.png',
     punchSheet: 'assets/characters/goku/ssj4/punch_sheet.png',
+    splash: 'assets/characters/goku/splashes/ss4.jpg',
     hasLightning: true,
   },
   {
@@ -86,7 +89,7 @@ export const SAIYAN_FORMS = [
     shortName: 'SSG RED',
     name: 'Super Saiyan God (Red)',
     banner: 'SUPER SAIYAN GOD!',
-    kiCost: 60,
+    kiCost: 55,
     bossDamageMult: 3.20,
     attackSpeedMult: 1.42,
     pierceBonus: 3,
@@ -97,6 +100,7 @@ export const SAIYAN_FORMS = [
     idleSheet: 'assets/characters/goku/ssg/idle_sheet.png',
     punchSprite: 'assets/characters/goku/ssg/punch.png',
     punchSheet: 'assets/characters/goku/ssg/punch_sheet.png',
+    splash: 'assets/characters/goku/splashes/ss_red.jpg',
     hasLightning: false,
   },
   {
@@ -105,7 +109,7 @@ export const SAIYAN_FORMS = [
     shortName: 'SSB BLUE',
     name: 'Super Saiyan Blue',
     banner: 'SUPER SAIYAN BLUE!',
-    kiCost: 65,
+    kiCost: 60,
     bossDamageMult: 3.80,
     attackSpeedMult: 1.48,
     pierceBonus: 4,
@@ -116,16 +120,16 @@ export const SAIYAN_FORMS = [
     idleSheet: 'assets/characters/goku/ssb/idle_sheet.png',
     punchSprite: 'assets/characters/goku/ssb/punch.png',
     punchSheet: 'assets/characters/goku/ssb/punch_sheet.png',
-    splash: 'assets/characters/goku/splashes/divine_blue.jpg',
+    splash: 'assets/characters/goku/splashes/blue.jpg',
     hasLightning: true,
   },
   {
     id: 'ui',
     upgradeId: 'skill_ui',
     shortName: 'ULTRA INSTINCT',
-    name: 'Ultra Instinct (Bản Năng Vô Cực)',
+    name: 'Bản Năng Vô Cực (Lông Trắng & Ngọc Vàng)',
     banner: 'ULTRA INSTINCT!',
-    kiCost: 75,
+    kiCost: 65,
     bossDamageMult: 4.60,
     attackSpeedMult: 1.56,
     pierceBonus: 6,
@@ -143,9 +147,9 @@ export const SAIYAN_FORMS = [
     id: 'ssj5',
     upgradeId: 'skill_ssj5',
     shortName: 'SSJ 5 OMNI',
-    name: 'Super Saiyan 5 (Omni God)',
+    name: 'Super Saiyan 5 (Tóc Bạc Dài & Hào Quang Cầu Vồng)',
     banner: 'SUPER SAIYAN 5 — OMNI GOD!',
-    kiCost: 85,
+    kiCost: 70,
     bossDamageMult: 5.80,
     attackSpeedMult: 1.65,
     pierceBonus: 8,
@@ -154,9 +158,29 @@ export const SAIYAN_FORMS = [
     powerBonus: 999999,
     idleSprite: 'assets/characters/goku/ssj5/idle.png',
     idleSheet: 'assets/characters/goku/ssj5/idle_sheet.png',
-    punchSprite: 'assets/characters/goku/ssj5/punch_sheet.png',
+    punchSprite: 'assets/characters/goku/ssj5/punch.png',
     punchSheet: 'assets/characters/goku/ssj5/punch_sheet.png',
     splash: 'assets/characters/goku/splashes/ssj5_omni.jpg',
+    hasLightning: true,
+  },
+  {
+    id: 'angel_blue',
+    upgradeId: 'skill_angel_blue',
+    shortName: 'ANGEL BLUE',
+    name: 'Thần Thiên Sứ Blue (Giáp Trắng Vàng & Đôi Cánh)',
+    banner: 'CELESTIAL ANGEL BLUE!',
+    kiCost: 80,
+    bossDamageMult: 7.50,
+    attackSpeedMult: 1.75,
+    pierceBonus: 10,
+    auraColor: '#60A5FA',
+    lightningColor: '#FFD33D',
+    powerBonus: 1800000,
+    idleSprite: 'assets/characters/goku/angel_blue/idle.png',
+    idleSheet: 'assets/characters/goku/angel_blue/idle_sheet.png',
+    punchSprite: 'assets/characters/goku/angel_blue/punch.png',
+    punchSheet: 'assets/characters/goku/angel_blue/punch_sheet.png',
+    splash: 'assets/characters/goku/splashes/divine_blue.jpg',
     hasLightning: true,
   },
 ];
@@ -172,4 +196,14 @@ export function getUnlockedForms(upgrades) {
 export function getHighestUnlockedForm(upgrades) {
   const list = getUnlockedForms(upgrades);
   return list.length > 0 ? list[list.length - 1] : null;
+}
+
+export function getActiveEquippedForm(saveData) {
+  if (!saveData) return null;
+  if (saveData.equippedForm === 'base') return null;
+  if (saveData.equippedForm) {
+    const f = getFormById(saveData.equippedForm);
+    if (f && (saveData.upgrades?.[f.upgradeId] || 0) > 0) return f;
+  }
+  return getHighestUnlockedForm(saveData.upgrades || {});
 }

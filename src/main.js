@@ -8,7 +8,7 @@ import { AudioManager } from './engine/audioManager.js';
 import { GameEngine } from './engine/gameEngine.js';
 import { UPGRADE_GROUPS, getUpgradeCost } from './data/upgrades.js';
 import { CHARACTERS } from './data/characters.js';
-import { SAIYAN_FORMS, getHighestUnlockedForm, getFormById } from './data/forms.js';
+import { SAIYAN_FORMS, getHighestUnlockedForm, getActiveEquippedForm, getFormById } from './data/forms.js';
 import { QUESTS, getExpForNextLevel } from './data/quests.js';
 import { ICONS, UPGRADE_ICON_MAP } from './ui/icons.js';
 
@@ -188,9 +188,18 @@ function refreshMainMenu() {
   if (lvEl) lvEl.textContent = lv;
   if (expTxt) expTxt.textContent = `${exp} / ${need} EXP`;
   if (expFill) expFill.style.width = `${Math.min(100, (exp / need) * 100)}%`;
-  if (goldEl) goldEl.textContent = d.gold;
-  const hiForm = getHighestUnlockedForm(d.upgrades);
-  if (formEl) formEl.textContent = hiForm ? hiForm.shortName : 'Base';
+  if (goldEl) goldEl.textContent = d.gold.toLocaleString('en-US');
+  const equippedForm = getActiveEquippedForm(d);
+  if (formEl) formEl.textContent = equippedForm ? equippedForm.shortName : 'Base';
+  const menuHero = document.getElementById('menu-hero-img');
+  if (menuHero) {
+    menuHero.src = equippedForm ? equippedForm.idleSprite : 'assets/characters/goku/base/idle.png';
+  }
+  const menuAura = document.querySelector('.menu-hero-aura');
+  if (menuAura) {
+    const col = equippedForm ? equippedForm.auraColor : '#35D7FF';
+    menuAura.style.background = `radial-gradient(circle, ${col}66, transparent 70%)`;
+  }
   if (notifDot) notifDot.classList.toggle('hidden', !hasClaimableQuest());
 }
 
@@ -321,14 +330,18 @@ function updateSkillsHud(payload) {
     btn.classList.toggle('locked', !st.unlocked);
     btn.classList.toggle('no-ki', st.unlocked && !st.maxedInStage && payload.ki < st.kiCost && st.cooldown <= 0);
 
-    // Cập nhật động nút Super Saiyan (SSJ1 -> SSJ2 -> SSJ3 -> SSJ4 -> Red -> Blue -> UI)
+    // Cập nhật động nút Super Saiyan (SSJ1 -> SSJ2 -> SSJ3 -> SSJ4 -> Red -> Blue -> UI -> SSJ5 -> Angel Blue)
     if (id === 'ssj1') {
       const lbl = document.getElementById('ssj-orb-label');
       const kiBadge = document.getElementById('ssj-orb-ki');
       const ring = document.getElementById('ssj-orb-ring');
+      const orbImg = document.getElementById('ssj-orb-img');
       if (lbl) lbl.textContent = st.nextFormLabel || 'SSJ 1';
-      if (kiBadge) kiBadge.textContent = st.maxedInStage ? 'MAX' : `${st.kiCost} KI`;
+      if (kiBadge) kiBadge.textContent = `${st.kiCost} KI`;
       if (ring && st.ringColor) ring.style.borderColor = st.ringColor;
+      if (orbImg && st.activeSplash && !orbImg.src.endsWith(st.activeSplash)) {
+        orbImg.src = st.activeSplash;
+      }
     }
 
     if (st.cooldown > 0) {
@@ -367,19 +380,21 @@ function calculatePowerLevel(up, highestForm) {
 function renderCharacterPreview() {
   const up = saveManager.data.upgrades;
   const stats = engine ? engine.getPlayerStats() : CHARACTERS.goku.baseStats;
-  const highestForm = getHighestUnlockedForm(up);
-  const displayForm = previewFormOverride ? getFormById(previewFormOverride) : highestForm;
+  const equippedForm = getActiveEquippedForm(saveManager.data);
+  const displayForm = previewFormOverride ? getFormById(previewFormOverride) : equippedForm;
 
   const img = document.getElementById('preview-char-img');
   const aura = document.getElementById('preview-aura');
   const badge = document.getElementById('preview-form-badge');
   const plEl = document.getElementById('preview-power-level');
+  const baseBtn = document.getElementById('btn-equip-base');
 
   img.src = displayForm ? displayForm.idleSprite : 'assets/characters/goku/base/idle.png';
   aura.style.setProperty('--preview-aura-color', displayForm ? displayForm.auraColor + '77' : 'rgba(53, 215, 255, 0.32)');
   badge.textContent = displayForm ? displayForm.shortName : 'Base Form';
   badge.style.color = displayForm ? displayForm.auraColor : '#FFD33D';
-  if (plEl) plEl.textContent = calculatePowerLevel(up, displayForm || highestForm).toLocaleString('en-US');
+  if (plEl) plEl.textContent = calculatePowerLevel(up, displayForm || equippedForm).toLocaleString('en-US');
+  if (baseBtn) baseBtn.classList.toggle('hidden', !equippedForm);
 
   const bossMult = displayForm ? displayForm.bossDamageMult : 1;
   const spdMult = displayForm ? displayForm.attackSpeedMult : 1;
@@ -396,7 +411,7 @@ function renderCharacterPreview() {
 }
 
 function renderUpgradeUI(justPurchasedId = null) {
-  document.getElementById('upgrade-gold-display').textContent = saveManager.data.gold;
+  document.getElementById('upgrade-gold-display').textContent = saveManager.data.gold.toLocaleString('en-US');
   const tabsEl = document.getElementById('upgrade-tabs');
   const listEl = document.getElementById('upgrade-list');
   const catHeader = document.getElementById('upgrade-category-header');
@@ -477,8 +492,13 @@ function renderUpgradeUI(justPurchasedId = null) {
         pips += `<span class="up-pip ${i < lv ? 'filled' : ''}"></span>`;
       }
 
+      const activeEq = getActiveEquippedForm(saveManager.data);
+      const isEquipped = Boolean(isMax && item.formId && activeEq && activeEq.id === item.formId);
+
       const statusClass = isMax ? 'maxed' : reqMissing || (item.isUnlockable && lv === 0) ? 'locked' : '';
-      const statusText = isMax
+      const statusText = isEquipped
+        ? 'Đang mặc'
+        : isMax
         ? (item.formId ? 'Đã mở khóa' : 'Tối đa')
         : reqMissing
         ? 'Cần mở cấp trước'
@@ -486,9 +506,23 @@ function renderUpgradeUI(justPurchasedId = null) {
         ? 'Chưa mở khóa'
         : `Cấp ${lv} / ${item.maxLevel}`;
 
+      const iconHtml =
+        formObj && formObj.splash
+          ? `<img src="${formObj.splash}" alt="${formObj.shortName}" class="up-splash-thumb" />`
+          : ICONS[iconKey];
+
+      const actionBtnHtml =
+        isMax && item.formId
+          ? `<button class="saiyan-btn ${isEquipped ? 'btn-cyan' : 'btn-secondary'} btn-sm" data-equip-form="${item.formId}" ${isEquipped ? 'disabled' : ''}>
+               ${isEquipped ? 'ĐANG MẶC' : 'MẶC TRANG PHỤC'}
+             </button>`
+          : `<button class="saiyan-btn ${canAfford ? 'btn-primary' : 'btn-ghost'} btn-sm" data-upgrade-id="${item.id}" ${canAfford ? '' : 'disabled'}>
+               ${isMax ? 'Đã tối đa' : reqMissing ? 'Chưa đủ ĐK' : 'MUA NÂNG CẤP'}
+             </button>`;
+
       return `
         <div class="upgrade-card ${justPurchasedId === item.id ? 'purchased-flash' : ''}" data-preview-form="${item.formId || ''}" style="border-left-color: ${accent}">
-          <div class="up-icon-box" style="color: ${accent}">${ICONS[iconKey]}</div>
+          <div class="up-icon-box" style="color: ${accent}">${iconHtml}</div>
           <div class="up-info">
             <div class="up-title-row">
               <span class="up-title">${item.name}</span>
@@ -497,14 +531,12 @@ function renderUpgradeUI(justPurchasedId = null) {
             <p class="up-desc">${item.desc}</p>
             <div class="up-meta-row">
               <div class="up-pips">${pips}</div>
-              <span class="up-next-effect">${isMax ? 'Đã kích hoạt sức mạnh tối đa' : item.effectText(lv)}</span>
+              <span class="up-next-effect">${isMax ? 'Đã mở khóa • Thay đổi trang phục & sức mạnh!' : item.effectText(lv)}</span>
             </div>
           </div>
           <div class="up-action-col">
             ${!isMax ? `<span class="up-price-tag ${saveManager.data.gold < cost ? 'cant-afford' : ''}">${cost} VÀNG</span>` : ''}
-            <button class="saiyan-btn ${canAfford ? 'btn-primary' : 'btn-ghost'} btn-sm" data-upgrade-id="${item.id}" ${canAfford ? '' : 'disabled'}>
-              ${isMax ? 'Đã tối đa' : reqMissing ? 'Chưa đủ ĐK' : 'MUA NÂNG CẤP'}
-            </button>
+            ${actionBtnHtml}
           </div>
         </div>
       `;
@@ -518,6 +550,22 @@ function renderUpgradeUI(justPurchasedId = null) {
     card.addEventListener('mouseenter', () => {
       previewFormOverride = fId;
       renderCharacterPreview();
+    });
+  });
+
+  // Equip button for unlocked Saiyan forms
+  listEl.querySelectorAll('[data-equip-form]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const fId = btn.dataset.equipForm;
+      const formObj = getFormById(fId);
+      if (!formObj) return;
+      saveManager.data.equippedForm = fId;
+      saveManager.save();
+      previewFormOverride = fId;
+      audio.playPowerUp();
+      showToast(`Goku đã mặc trang phục ${formObj.shortName}!`, 'gold');
+      renderUpgradeUI();
+      refreshMainMenu();
     });
   });
 
@@ -539,10 +587,13 @@ function renderUpgradeUI(justPurchasedId = null) {
       isPurchasing = true;
       saveManager.data.gold -= cost;
       saveManager.data.upgrades[id] = lv + 1;
+      const formObj = item.formId ? getFormById(item.formId) : null;
+      if (formObj) {
+        saveManager.data.equippedForm = formObj.id;
+        previewFormOverride = formObj.id;
+      }
       saveManager.save();
       audio.playPowerUp();
-      const formObj = item.formId ? getFormById(item.formId) : null;
-      if (formObj) previewFormOverride = formObj.id;
       triggerLevelUpCinematic(
         item.name,
         lv + 1,
@@ -551,6 +602,7 @@ function renderUpgradeUI(justPurchasedId = null) {
         formObj?.splash || null
       );
       renderUpgradeUI(id);
+      refreshMainMenu();
 
       document.getElementById('clear-total-gold').textContent = saveManager.data.gold;
       document.getElementById('go-total-gold').textContent = saveManager.data.gold;
@@ -802,11 +854,31 @@ async function init() {
     openSettings('stageClear');
   });
 
-  // Upgrade Close
+  // Upgrade Close + Test Gold + Equip Base
   document.getElementById('btn-upgrade-close').addEventListener('click', () => {
     audio.playClick();
+    previewFormOverride = null;
     hideOverlay('upgrade');
     if (returnScreenFromModal === 'menu') refreshMainMenu();
+  });
+
+  document.getElementById('btn-test-gold')?.addEventListener('click', () => {
+    saveManager.data.gold = (saveManager.data.gold || 0) + 999999;
+    saveManager.save();
+    audio.playCoinWin();
+    showToast('Đã nạp +999,999 Vàng để test nâng cấp!', 'gold');
+    renderUpgradeUI();
+    refreshMainMenu();
+  });
+
+  document.getElementById('btn-equip-base')?.addEventListener('click', () => {
+    saveManager.data.equippedForm = 'base';
+    previewFormOverride = null;
+    saveManager.save();
+    audio.playClick();
+    showToast('Đã chuyển Goku về Dạng Thường (Base)', 'cyan');
+    renderUpgradeUI();
+    refreshMainMenu();
   });
 
   // Settings Controls

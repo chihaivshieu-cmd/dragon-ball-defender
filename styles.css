@@ -954,8 +954,8 @@ kbd {
 }
 
 .up-icon-box {
-  width: 52px;
-  height: 52px;
+  width: 56px;
+  height: 56px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -963,6 +963,15 @@ kbd {
   color: var(--cyan);
   clip-path: var(--cut-sm);
   flex-shrink: 0;
+  overflow: hidden;
+}
+
+.up-splash-thumb {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center top;
+  display: block;
 }
 
 .up-info {

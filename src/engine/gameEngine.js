@@ -9,7 +9,7 @@
 import { CHARACTERS } from '../data/characters.js';
 import { SKILLS } from '../data/skills.js';
 import { ENEMY_TYPES, BOSSES, getStageConfig } from '../data/stages.js';
-import { SAIYAN_FORMS, getUnlockedForms } from '../data/forms.js';
+import { SAIYAN_FORMS, getUnlockedForms, getActiveEquippedForm } from '../data/forms.js';
 import { CharacterAnimationController } from './animationController.js';
 import { VFXEngine } from './vfxEngine.js';
 import { Renderer3D } from './renderer3D.js';
@@ -127,6 +127,7 @@ export class GameEngine {
     this.stageClearDelay = 0;
 
     const stats = this.getPlayerStats();
+    const startForm = getActiveEquippedForm(this.saveManager.data);
     this.player = {
       x: this.centerX,
       y: this.groundY,
@@ -143,7 +144,7 @@ export class GameEngine {
       invulnTimer: 0,
       hurtTimer: 0,
       kaiokenTimer: 0,
-      activeForm: null,  // null (Base) hoặc object từ SAIYAN_FORMS — GIỮ ĐẾN CUỐI TRẬN!
+      activeForm: startForm,  // Tự động mặc trang phục/dạng đã nâng cấp ngay khi vào trận & GIỮ ĐẾN CUỐI TRẬN!
       cooldowns: { atomic: 0, kaioken: 0, ssj1: 0 },
       stats,
     };
@@ -158,9 +159,10 @@ export class GameEngine {
     this.boss = null;
     this.flyingKnockbacks = [];
     this.afterimages = [];
+    this.activeSplashPath = startForm?.splash || 'assets/characters/goku/ssj1/splash.jpg';
     this.vfx.clear();
     this.renderer3D.clearAll();
-    this.anim.setForm('base');
+    this.anim.setForm(startForm ? startForm.id : 'base');
     this.anim.setDirection(1);
     this.anim.playIdle();
 
@@ -313,8 +315,44 @@ export class GameEngine {
       }
       const nextForm = this._getNextTransformForm();
       if (!nextForm) {
-        this._spawnPopup(this.centerX, this.groundY - 210, `ĐANG Ở DẠNG ${p.activeForm.shortName}!`, p.activeForm.auraColor, 22);
-        return false;
+        // Đã mặc dạng cao nhất đã mở -> kích hoạt Bùng Nổ Hào Quang (Full-Power Saiyan Surge)
+        if (p.cooldowns.ssj1 > 0) return false;
+        const surgeCost = 30;
+        if (p.ki < surgeCost) {
+          this._spawnPopup(this.centerX, this.groundY - 210, `CẦN ${surgeCost} KI!`, '#35d7ff', 22);
+          return false;
+        }
+        p.ki = Math.max(0, p.ki - surgeCost);
+        p.cooldowns.ssj1 = 5.5;
+        this.activeSplashPath = p.activeForm.splash || 'assets/ui/saiyan_awakening.jpg';
+        this.saveManager.data.transformsDone = (this.saveManager.data.transformsDone || 0) + 1;
+        this.ssjSplashTimer = 0.85;
+        this.whiteFlash = 0.55;
+        this.cameraZoom = 1.09;
+        this.speedLinesTimer = 0.9;
+        this.groundRings.push({ x: this.centerX, y: this.groundY, r: 28, maxR: 480, color: p.activeForm.auraColor, life: 0.6, maxLife: 0.6 });
+        this.anim.playTransformation(p.activeForm.id, 0.65);
+        this.vfx.spawn('level_up_burst', p.x, p.y - 150, { size: 420, layer: 'front' });
+        this.audio.playTransform();
+        this._addShake(0.5, 14);
+        this._spawnBurst(p.x, p.y - 140, p.activeForm.auraColor, 38);
+        this._spawnPopup(this.centerX, this.groundY - 290, `${p.activeForm.shortName} BÙNG NỔ!`, p.activeForm.auraColor, 34);
+        // Thổi bay quái trong bán kính 280px & gây choáng Boss
+        for (const enemy of this.enemies) {
+          if (enemy.alive && Math.abs(enemy.x - p.x) <= 280) {
+            this._killEnemy(enemy, p.activeForm.auraColor);
+          }
+        }
+        if (this.boss && this.boss.state !== 'defeated') {
+          this._damageBoss(10 * p.activeForm.bossDamageMult, true);
+          if (this.boss.state !== 'defeated') {
+            this.boss.state = 'stagger';
+            this.boss.stateTimer = 1.3;
+          }
+        }
+        this._emitHud();
+        this._emitSkills();
+        return true;
       }
       if (p.cooldowns.ssj1 > 0) return false;
       if (p.ki < nextForm.kiCost) {
@@ -1642,12 +1680,14 @@ export class GameEngine {
         ssj1: {
           unlocked: unlockedForms.length > 0,
           cooldown: p.cooldowns.ssj1,
-          maxCooldown: 3.5,
-          kiCost: nextForm ? nextForm.kiCost : 0,
+          maxCooldown: nextForm ? 3.5 : 5.5,
+          kiCost: nextForm ? nextForm.kiCost : 30,
           active: Boolean(p.activeForm),
-          maxedInStage: unlockedForms.length > 0 && !nextForm,
+          maxedInStage: false,
+          isSurge: unlockedForms.length > 0 && !nextForm,
           nextFormLabel: nextForm ? nextForm.shortName : (p.activeForm ? p.activeForm.shortName : 'SSJ 1'),
           ringColor: nextForm ? nextForm.auraColor : (p.activeForm ? p.activeForm.auraColor : '#FFD33D'),
+          activeSplash: nextForm ? nextForm.splash : (p.activeForm ? p.activeForm.splash : 'assets/characters/goku/ssj1/splash.jpg'),
         },
       },
     });

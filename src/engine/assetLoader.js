@@ -30,12 +30,13 @@ export class AssetLoader {
       skill_atomic: 'assets/skills/atomic_icon.png',
     };
 
-    // Load all 7 Saiyan evolution forms (idle, punch, and multi-frame sheets)
+    // Load all 9 Saiyan evolution forms (idle, punch, multi-frame sheets, and exact user splashes)
     for (const f of SAIYAN_FORMS) {
       manifest[`goku_${f.id}_idle`] = f.idleSprite;
       manifest[`goku_${f.id}_punch`] = f.punchSprite;
       manifest[`goku_${f.id}_idle_sheet`] = f.idleSheet;
       manifest[`goku_${f.id}_punch_sheet`] = f.punchSheet;
+      if (f.splash) manifest[`splash_${f.id}`] = f.splash;
     }
 
     // Add all HD VFX sprite sheets

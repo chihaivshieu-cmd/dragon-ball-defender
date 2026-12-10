@@ -14,8 +14,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=Chakra+Petch:ital,wght@0,600;0,700;1,700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles/design-system.css?v=13" />
-  <link rel="stylesheet" href="styles.css?v=13" />
+  <link rel="stylesheet" href="styles/design-system.css?v=14" />
+  <link rel="stylesheet" href="styles.css?v=14" />
 </head>
 <body>
   <div id="game-shell">
@@ -102,7 +102,7 @@
 
         <div class="menu-right">
           <div class="menu-hero-aura"></div>
-          <img src="assets/characters/goku/base/idle.png" alt="Son Goku" class="menu-hero-sprite" />
+          <img id="menu-hero-img" src="assets/characters/goku/base/idle.png" alt="Son Goku" class="menu-hero-sprite" />
           <div class="menu-hero-caption">
             <span class="caption-name">Son Goku</span>
             <span class="caption-sub">Nhân vật khởi đầu • Hỗ trợ mở rộng nhân vật sau</span>
@@ -210,7 +210,7 @@
           <button id="skill-btn-ssj1" class="skill-orb ssj-orb locked" data-skill="ssj1" title="Biến hình Super Saiyan (Phím 3) — Giữ trạng thái đến cuối trận!">
             <div class="orb-ring" id="ssj-orb-ring"></div>
             <div class="orb-core">
-              <img src="assets/characters/goku/ssj1/splash.jpg" alt="Super Saiyan" class="orb-img" />
+              <img id="ssj-orb-img" src="assets/characters/goku/ssj1/splash.jpg" alt="Super Saiyan" class="orb-img" />
               <div class="orb-radial-cd" id="cd-mask-ssj1"></div>
               <span class="orb-cd-num" id="cd-text-ssj1"></span>
               <span class="orb-lock-overlay" data-icon="lock"></span>
@@ -281,6 +281,7 @@
             <h2>Nâng cấp &amp; Tiến hóa Super Saiyan</h2>
           </div>
           <div class="armory-header-right">
+            <button id="btn-test-gold" class="saiyan-btn btn-cyan btn-sm" title="Nạp full vàng để test tất cả nâng cấp">+999K VÀNG</button>
             <div class="gold-counter large">
               <span class="gold-svg" data-icon="gold"></span>
               <span id="upgrade-gold-display" class="gold-val">0</span>
@@ -316,6 +317,7 @@
                 <strong id="preview-power-level" class="pl-value">10,000</strong>
               </div>
               <div id="preview-stats" class="preview-stats-list"></div>
+              <button id="btn-equip-base" class="saiyan-btn btn-ghost btn-sm" style="margin-top: 8px; width: 100%;">Về Dạng Thường (Base)</button>
             </div>
           </aside>
         </div>
@@ -549,6 +551,6 @@
     </div>
   </div>
 
-  <script type="module" src="src/main.js?v=13"></script>
+  <script type="module" src="src/main.js?v=14"></script>
 </body>
 </html>
