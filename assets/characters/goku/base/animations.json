@@ -3,47 +3,38 @@
   "form": "base",
   "targetFrameHeight": 512,
   "anchor": { "x": 0.5, "y": 1.0 },
-  "note": "Thay file sprite sheet PNG HD không pixel vào từng thư mục tương ứng và cập nhật frames/cols/rows để tự động chạy animation đa frame.",
   "animations": {
     "IDLE": {
-      "sheet": "assets/characters/goku/base/idle.png",
-      "cols": 1, "rows": 1, "frames": 1, "fps": 10, "loop": true,
-      "status": "placeholder_single_frame_pending_6_to_8_frames"
+      "sheet": "assets/characters/goku/base/idle/sheet.png",
+      "cols": 8, "rows": 1, "frames": 8, "fps": 10, "loop": true, "naturalFacing": 1
     },
     "TURN_LEFT": {
-      "sheet": "assets/characters/goku/base/idle.png",
-      "cols": 1, "rows": 1, "frames": 1, "fps": 14, "loop": false,
-      "status": "placeholder_pending_3_to_5_frames"
+      "sheet": "assets/characters/goku/base/idle/sheet.png",
+      "cols": 8, "rows": 1, "frames": 4, "fps": 18, "loop": false, "naturalFacing": 1
     },
     "TURN_RIGHT": {
-      "sheet": "assets/characters/goku/base/idle.png",
-      "cols": 1, "rows": 1, "frames": 1, "fps": 14, "loop": false,
-      "status": "placeholder_pending_3_to_5_frames"
+      "sheet": "assets/characters/goku/base/idle/sheet.png",
+      "cols": 8, "rows": 1, "frames": 4, "fps": 18, "loop": false, "naturalFacing": 1
     },
     "PUNCH_LEFT": {
-      "sheet": "assets/characters/goku/base/punch.png",
-      "cols": 1, "rows": 1, "frames": 1, "fps": 22, "loop": false, "hitFrame": 0, "naturalFacing": -1,
-      "status": "placeholder_single_frame_pending_6_to_8_frames"
+      "sheet": "assets/characters/goku/base/punch_right/sheet.png",
+      "cols": 6, "rows": 1, "frames": 6, "fps": 28, "loop": false, "hitFrame": 2, "naturalFacing": 1
     },
     "PUNCH_RIGHT": {
-      "sheet": "assets/characters/goku/base/punch.png",
-      "cols": 1, "rows": 1, "frames": 1, "fps": 22, "loop": false, "hitFrame": 0, "naturalFacing": -1,
-      "status": "placeholder_single_frame_pending_6_to_8_frames"
+      "sheet": "assets/characters/goku/base/punch_right/sheet.png",
+      "cols": 6, "rows": 1, "frames": 6, "fps": 28, "loop": false, "hitFrame": 2, "naturalFacing": 1
     },
     "HIT": {
-      "sheet": "assets/characters/goku/base/idle.png",
-      "cols": 1, "rows": 1, "frames": 1, "fps": 14, "loop": false,
-      "status": "placeholder_pending_3_to_5_frames"
+      "sheet": "assets/characters/goku/base/idle/sheet.png",
+      "cols": 8, "rows": 1, "frames": 3, "fps": 14, "loop": false, "naturalFacing": 1
     },
     "SKILL_CAST": {
-      "sheet": "assets/characters/goku/base/punch.png",
-      "cols": 1, "rows": 1, "frames": 1, "fps": 16, "loop": false, "naturalFacing": -1,
-      "status": "placeholder_pending_8_to_12_frames"
+      "sheet": "assets/characters/goku/base/punch_right/sheet.png",
+      "cols": 6, "rows": 1, "frames": 6, "fps": 16, "loop": false, "naturalFacing": 1
     },
     "VICTORY": {
-      "sheet": "assets/characters/goku/base/idle.png",
-      "cols": 1, "rows": 1, "frames": 1, "fps": 10, "loop": true,
-      "status": "placeholder_pending_5_to_8_frames"
+      "sheet": "assets/characters/goku/base/idle/sheet.png",
+      "cols": 8, "rows": 1, "frames": 8, "fps": 10, "loop": true, "naturalFacing": 1
     }
   }
 }

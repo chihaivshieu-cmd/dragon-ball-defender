@@ -72,6 +72,7 @@ export class GameEngine {
       rot: Math.random() * Math.PI * 2,
     }));
     this.groundRings = [];
+    this.flyingKnockbacks = [];
 
     // Entities
     this.player = null;
@@ -92,7 +93,8 @@ export class GameEngine {
 
   async init() {
     await this.anim.loadCharacter(this.saveManager.data.selectedCharacter || 'goku');
-    await this.renderer3D.init();
+    // Giữ renderer 2.5D Anime Movie-Quality sắc nét (chỉ bật WebGL 3D khi có file sculpted .glb thật)
+    this.renderer3D.ready = false;
   }
 
   getPlayerStats() {
@@ -152,6 +154,7 @@ export class GameEngine {
     this.atomicFx = null;
     this.ssjSplashTimer = 0;
     this.boss = null;
+    this.flyingKnockbacks = [];
     this.vfx.clear();
     this.renderer3D.clearAll();
     this.anim.setForm('base');
@@ -444,6 +447,15 @@ export class GameEngine {
     }
     this.groundRings = this.groundRings.filter((g) => g.life > 0);
 
+    // Update knocked-back spinning enemies in mid-air
+    for (const kb of this.flyingKnockbacks) {
+      kb.x += kb.vx * dt;
+      kb.y += kb.vy * dt;
+      kb.rot += kb.spin * dt;
+      kb.life -= dt;
+    }
+    this.flyingKnockbacks = this.flyingKnockbacks.filter((k) => k.life > 0);
+
     // Player timers
     if (p.attackCooldownTimer > 0) p.attackCooldownTimer = Math.max(0, p.attackCooldownTimer - dt);
     if (p.punchAnimTimer > 0) p.punchAnimTimer = Math.max(0, p.punchAnimTimer - dt);
@@ -620,7 +632,19 @@ export class GameEngine {
 
   _killEnemy(enemy, fxColor = '#ffb300') {
     enemy.alive = false;
-    this.renderer3D.spawnEnemyKnockback(enemy);
+    // Quái bị đấm văng xoay ngược lên không trung kiểu Dragon Ball!
+    this.flyingKnockbacks.push({
+      def: enemy.def,
+      side: enemy.side,
+      x: enemy.x,
+      y: enemy.flightY || (enemy.y - 45),
+      vx: enemy.side * 720,
+      vy: -240,
+      rot: 0,
+      spin: enemy.side * 16,
+      life: 0.28,
+      maxLife: 0.28,
+    });
     const p = this.player;
     this._addCombo(1);
 
@@ -995,15 +1019,15 @@ export class GameEngine {
       ctx.translate(dx, dy);
     }
 
-    // 1. Background
-    const bg = this.assets.get('bg_namek');
+    // 1. Background: Bright Lush Earth Arena (Stages 1-9) & Dramatic Planet Namek (Boss Stage 10)
+    const isBossStage = this.stageConfig && this.stageConfig.isBoss;
+    const bg = this.assets.get(isBossStage ? 'bg_namek' : 'bg_earth') || this.assets.get('bg_namek');
     if (bg) {
       ctx.drawImage(bg, 0, 0, this.W, this.H);
-      // Slight atmospheric vignette for high character readability
       const grad = ctx.createLinearGradient(0, 0, 0, this.H);
-      grad.addColorStop(0, 'rgba(6, 12, 28, 0.32)');
-      grad.addColorStop(0.65, 'rgba(6, 12, 28, 0.08)');
-      grad.addColorStop(1, 'rgba(6, 12, 28, 0.45)');
+      grad.addColorStop(0, isBossStage ? 'rgba(6, 12, 28, 0.32)' : 'rgba(6, 16, 36, 0.14)');
+      grad.addColorStop(0.65, 'rgba(6, 12, 28, 0.02)');
+      grad.addColorStop(1, 'rgba(6, 12, 28, 0.34)');
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, this.W, this.H);
     } else {
@@ -1248,29 +1272,71 @@ export class GameEngine {
   }
 
   _renderEnemies(ctx) {
+    // 1. Quái BAY LAO VÀO từ trên không (nghiêng thân kiểu Dragon Ball + luồng phản lực HD sau chân!)
     for (const e of this.enemies) {
       const img = this.assets.get(`enemy_${e.def.id}`);
-      const bob = Math.abs(Math.sin(e.bobPhase)) * 10;
-      const drawH = 185 * e.def.scale;
+      const distRatio = Math.min(1, Math.abs(e.x - this.centerX) / 560);
+      const swoopAltitude = 26 + distRatio * 105 + Math.sin(e.bobPhase * 1.1) * 12;
+      const drawY = e.y - swoopAltitude;
+      e.flightY = drawY;
+      const drawH = 190 * e.def.scale;
 
       ctx.save();
-      // Shadow
-      ctx.fillStyle = 'rgba(0,0,0,0.35)';
+      // Bóng mờ trên mặt đất thu nhỏ theo độ cao bay
+      const shadowScale = Math.max(0.45, 1 - swoopAltitude / 240);
+      ctx.fillStyle = 'rgba(0,0,0,0.26)';
       ctx.beginPath();
-      ctx.ellipse(e.x, e.y + 4, 42, 11, 0, 0, Math.PI * 2);
+      ctx.ellipse(e.x, e.y + 4, 38 * shadowScale, 9 * shadowScale, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      ctx.translate(e.x, e.y - bob);
-      // Face toward Goku
+      // Luồng phản lực bay HD phía sau lưng/chân quái!
+      this.vfx.drawLoop(
+        ctx,
+        'punch_thruster',
+        e.x + e.side * 58,
+        drawY - 58,
+        155,
+        95,
+        { alpha: 0.78, flipX: e.side === 1 }
+      );
+
+      // Vệt gió tốc độ
+      ctx.strokeStyle = e.def.tint ? e.def.tint + '88' : 'rgba(53, 215, 255, 0.55)';
+      ctx.lineWidth = 2.2;
+      for (let s = 0; s < 2; s++) {
+        const ly = drawY - 55 - s * 36;
+        ctx.beginPath();
+        ctx.moveTo(e.x + e.side * 35, ly);
+        ctx.lineTo(e.x + e.side * (105 + s * 25), ly - 10);
+        ctx.stroke();
+      }
+
+      ctx.translate(e.x, drawY - drawH * 0.5);
+      // Nghiêng thân lao tới Goku kiểu bay Dragon Ball Z!
+      ctx.rotate(e.side === 1 ? -0.46 : 0.46);
       ctx.scale(e.side === 1 ? -1 : 1, 1);
 
       if (img) {
         const drawW = drawH * (img.width / img.height);
-        ctx.drawImage(img, -drawW / 2, -drawH, drawW, drawH);
+        ctx.drawImage(img, -drawW / 2, -drawH / 2, drawW, drawH);
       } else {
         ctx.fillStyle = e.def.tint || '#7c3aed';
-        ctx.fillRect(-30, -150, 60, 150);
+        ctx.fillRect(-30, -75, 60, 150);
       }
+      ctx.restore();
+    }
+
+    // 2. Quái bị đấm văng xoay tròn trên không trước khi nổ
+    for (const kb of this.flyingKnockbacks) {
+      const img = this.assets.get(`enemy_${kb.def.id}`);
+      if (!img) continue;
+      const drawH = 180 * kb.def.scale;
+      const drawW = drawH * (img.width / img.height);
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, kb.life / kb.maxLife);
+      ctx.translate(kb.x, kb.y - drawH * 0.4);
+      ctx.rotate(kb.rot);
+      ctx.drawImage(img, -drawW / 2, -drawH / 2, drawW, drawH);
       ctx.restore();
     }
   }

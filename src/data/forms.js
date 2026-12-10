@@ -17,7 +17,9 @@ export const SAIYAN_FORMS = [
     lightningColor: '#FFF59D',
     powerBonus: 15000,
     idleSprite: 'assets/characters/goku/ssj1/idle.png',
+    idleSheet: 'assets/characters/goku/ssj1/idle_sheet.png',
     punchSprite: 'assets/characters/goku/ssj1/punch.png',
+    punchSheet: 'assets/characters/goku/ssj1/punch_sheet.png',
     hasLightning: true,
   },
   {
@@ -34,7 +36,9 @@ export const SAIYAN_FORMS = [
     lightningColor: '#35D7FF',
     powerBonus: 35000,
     idleSprite: 'assets/characters/goku/ssj2/idle.png',
+    idleSheet: 'assets/characters/goku/ssj2/idle_sheet.png',
     punchSprite: 'assets/characters/goku/ssj2/punch.png',
+    punchSheet: 'assets/characters/goku/ssj2/punch_sheet.png',
     hasLightning: true,
   },
   {
@@ -51,7 +55,9 @@ export const SAIYAN_FORMS = [
     lightningColor: '#FFE066',
     powerBonus: 70000,
     idleSprite: 'assets/characters/goku/ssj3/idle.png',
+    idleSheet: 'assets/characters/goku/ssj3/idle_sheet.png',
     punchSprite: 'assets/characters/goku/ssj3/punch.png',
+    punchSheet: 'assets/characters/goku/ssj3/punch_sheet.png',
     hasLightning: true,
   },
   {
@@ -68,7 +74,9 @@ export const SAIYAN_FORMS = [
     lightningColor: '#FFD33D',
     powerBonus: 120000,
     idleSprite: 'assets/characters/goku/ssj4/idle.png',
+    idleSheet: 'assets/characters/goku/ssj4/idle_sheet.png',
     punchSprite: 'assets/characters/goku/ssj4/punch.png',
+    punchSheet: 'assets/characters/goku/ssj4/punch_sheet.png',
     hasLightning: true,
   },
   {
@@ -85,7 +93,9 @@ export const SAIYAN_FORMS = [
     lightningColor: '#FF9E44',
     powerBonus: 200000,
     idleSprite: 'assets/characters/goku/ssg/idle.png',
+    idleSheet: 'assets/characters/goku/ssg/idle_sheet.png',
     punchSprite: 'assets/characters/goku/ssg/punch.png',
+    punchSheet: 'assets/characters/goku/ssg/punch_sheet.png',
     hasLightning: false,
   },
   {
@@ -102,7 +112,9 @@ export const SAIYAN_FORMS = [
     lightningColor: '#A5F3FC',
     powerBonus: 320000,
     idleSprite: 'assets/characters/goku/ssb/idle.png',
+    idleSheet: 'assets/characters/goku/ssb/idle_sheet.png',
     punchSprite: 'assets/characters/goku/ssb/punch.png',
+    punchSheet: 'assets/characters/goku/ssb/punch_sheet.png',
     hasLightning: true,
   },
   {
@@ -119,7 +131,9 @@ export const SAIYAN_FORMS = [
     lightningColor: '#35D7FF',
     powerBonus: 550000,
     idleSprite: 'assets/characters/goku/ui/idle.png',
+    idleSheet: 'assets/characters/goku/ui/idle_sheet.png',
     punchSprite: 'assets/characters/goku/ui/punch.png',
+    punchSheet: 'assets/characters/goku/ui/punch_sheet.png',
     hasLightning: true,
   },
 ];

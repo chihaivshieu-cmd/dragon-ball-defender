@@ -13,6 +13,7 @@ assets/extracted/
 /us8hq8*.jpg
 /*.wav
 /cursed-star.svg
+/kenney_ui-pack/
 
 # Hệ thống & IDE
 .DS_Store

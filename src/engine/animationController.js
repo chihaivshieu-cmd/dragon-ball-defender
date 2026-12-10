@@ -104,18 +104,18 @@ export class CharacterAnimationController {
   }
 
   _resolveDef(animationName) {
-    // Support all 7 Saiyan Evolution forms dynamically
+    // Support all 7 Saiyan Evolution forms with REAL multi-frame sprite sheets (8-frame Idle, 6-frame Punch)
     const saiyanForm = getFormById(this.form);
     if (saiyanForm) {
       const isPunch = animationName.includes('PUNCH') || animationName.includes('SKILL');
       return {
-        sheet: isPunch ? saiyanForm.punchSprite : saiyanForm.idleSprite,
-        cols: 1,
+        sheet: isPunch ? saiyanForm.punchSheet : saiyanForm.idleSheet,
+        cols: isPunch ? 6 : 8,
         rows: 1,
-        frames: 1,
-        fps: isPunch ? 24 : 12,
+        frames: isPunch ? 6 : 8,
+        fps: isPunch ? 28 : 10,
         loop: !isPunch && !animationName.includes('TRANSFORMATION') && !animationName.includes('HIT'),
-        naturalFacing: isPunch ? -1 : 1,
+        naturalFacing: 1,
       };
     }
 

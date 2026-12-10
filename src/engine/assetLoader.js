@@ -12,9 +12,12 @@ export class AssetLoader {
 
   async loadAll() {
     const manifest = {
+      bg_earth: 'assets/backgrounds/earth_arena.jpg',
       bg_namek: 'assets/backgrounds/namek_stage.jpg',
       goku_base_idle: 'assets/characters/goku/base/idle.png',
+      goku_base_idle_sheet: 'assets/characters/goku/base/idle/sheet.png',
       goku_base_punch: 'assets/characters/goku/base/punch.png',
+      goku_base_punch_sheet: 'assets/characters/goku/base/punch_right/sheet.png',
       goku_ssj1_splash: 'assets/characters/goku/ssj1/splash.jpg',
       enemy_frieza_soldier: 'assets/enemies/frieza_soldier/idle.png',
       enemy_frieza_elite: 'assets/enemies/frieza_elite/idle.png',
@@ -23,10 +26,12 @@ export class AssetLoader {
       skill_atomic: 'assets/skills/atomic_icon.png',
     };
 
-    // Load all 7 Saiyan evolution forms (SSJ1, SSJ2, SSJ3, SSJ4, SSG Red, SSB Blue, Ultra Instinct)
+    // Load all 7 Saiyan evolution forms (idle, punch, and multi-frame sheets)
     for (const f of SAIYAN_FORMS) {
       manifest[`goku_${f.id}_idle`] = f.idleSprite;
       manifest[`goku_${f.id}_punch`] = f.punchSprite;
+      manifest[`goku_${f.id}_idle_sheet`] = f.idleSheet;
+      manifest[`goku_${f.id}_punch_sheet`] = f.punchSheet;
     }
 
     // Add all HD VFX sprite sheets
