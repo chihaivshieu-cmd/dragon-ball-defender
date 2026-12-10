@@ -41,13 +41,34 @@ export class GameEngine {
     this.waveIndex = 0;
     this.stageGoldEarned = 0;
 
-    // Visual juice
+    // Visual juice (Hitstop, Camera Zoom-Punch, Levitating Rocks, Speed Lines, Ground Shockwaves)
     this.shakeTime = 0;
     this.shakeIntensity = 0;
+    this.hitstopTimer = 0;
+    this.cameraZoom = 1.0;
+    this.speedLinesTimer = 0;
     this.redFlash = 0;
     this.whiteFlash = 0;
     this.atomicFx = null;    // { timer, duration, phase, hitApplied }
     this.ssjSplashTimer = 0; // hiện splash SSJ ngắn khi biến hình
+
+    // Ambient Namek dust & levitating Saiyan debris rocks
+    this.ambientMotes = Array.from({ length: 28 }, () => ({
+      x: Math.random() * this.W,
+      y: Math.random() * this.H,
+      r: 1.2 + Math.random() * 2.4,
+      vx: -14 - Math.random() * 22,
+      vy: -6 - Math.random() * 14,
+      a: 0.25 + Math.random() * 0.45,
+    }));
+    this.levitatingRocks = Array.from({ length: 14 }, () => ({
+      offsetX: (Math.random() * 2 - 1) * 195,
+      y: Math.random() * 180,
+      size: 4 + Math.random() * 7,
+      speed: 55 + Math.random() * 90,
+      rot: Math.random() * Math.PI * 2,
+    }));
+    this.groundRings = [];
 
     // Entities
     this.player = null;
@@ -287,6 +308,9 @@ export class GameEngine {
       });
       this.audio.playAtomic();
       this._addShake(0.85, 16);
+      this.cameraZoom = 1.08;
+      this.speedLinesTimer = 1.1;
+      this.groundRings.push({ x: this.centerX, y: this.groundY, r: 30, maxR: 540, color: '#e040fb', life: 0.65, maxLife: 0.65 });
       this._spawnPopup(this.centerX, this.groundY - 285, 'I AM ATOMIC!', '#e040fb', 34);
     } else if (skillId === 'kaioken') {
       const lv = Math.max(1, up.skill_kaioken || 1);
@@ -295,6 +319,8 @@ export class GameEngine {
       this.vfx.spawn('level_up_burst', p.x, p.y - 140, { size: 320, layer: 'front' });
       this.audio.playKaioken();
       this._addShake(0.3, 8);
+      this.cameraZoom = 1.05;
+      this.groundRings.push({ x: this.centerX, y: this.groundY, r: 24, maxR: 280, color: '#ff4566', life: 0.45, maxLife: 0.45 });
       this._spawnBurst(p.x, p.y - 135, '#ff1744', 24);
       this._spawnPopup(this.centerX, this.groundY - 270, 'KAIOKEN!', '#ff5252', 30);
     } else if (skillId === 'ssj1') {
@@ -303,6 +329,9 @@ export class GameEngine {
       p.ssjTimer = skill.duration + (lv - 1) * 2.5;
       this.ssjSplashTimer = 0.65;
       this.whiteFlash = 0.7;
+      this.cameraZoom = 1.08;
+      this.speedLinesTimer = 0.9;
+      this.groundRings.push({ x: this.centerX, y: this.groundY, r: 28, maxR: 420, color: '#ffc928', life: 0.55, maxLife: 0.55 });
       this.anim.playTransformation(0.75);
       this.vfx.spawn('level_up_burst', p.x, p.y - 150, { size: 380, layer: 'front' });
       this.audio.playTransform();
@@ -332,14 +361,47 @@ export class GameEngine {
   _update(dt) {
     if (this.state !== 'playing') return;
 
+    // Anime Hitstop freeze-frame for crisp impact weight
+    if (this.hitstopTimer > 0) {
+      this.hitstopTimer = Math.max(0, this.hitstopTimer - dt);
+      this.cameraZoom += (1.0 - this.cameraZoom) * Math.min(1, dt * 8);
+      return;
+    }
+
     const p = this.player;
 
-    // Timers
+    // Timers & camera spring
+    this.cameraZoom += (1.0 - this.cameraZoom) * Math.min(1, dt * 7.5);
+    if (this.speedLinesTimer > 0) this.speedLinesTimer = Math.max(0, this.speedLinesTimer - dt);
     if (this.shakeTime > 0) this.shakeTime = Math.max(0, this.shakeTime - dt);
     if (this.redFlash > 0) this.redFlash = Math.max(0, this.redFlash - dt * 2.4);
     if (this.whiteFlash > 0) this.whiteFlash = Math.max(0, this.whiteFlash - dt * 2.2);
     if (this.waveBannerTimer > 0) this.waveBannerTimer = Math.max(0, this.waveBannerTimer - dt);
     if (this.ssjSplashTimer > 0) this.ssjSplashTimer = Math.max(0, this.ssjSplashTimer - dt);
+
+    // Update ambient motes, levitating rocks & ground shockwave rings
+    for (const m of this.ambientMotes) {
+      m.x += m.vx * dt;
+      m.y += m.vy * dt;
+      if (m.x < -10) m.x = this.W + 10;
+      if (m.y < -10) m.y = this.H + 10;
+    }
+    if (p.ssjTimer > 0 || p.kaiokenTimer > 0 || this.atomicFx) {
+      for (const rk of this.levitatingRocks) {
+        rk.y += rk.speed * dt;
+        rk.rot += dt * 3.2;
+        if (rk.y > 220) {
+          rk.y = 0;
+          rk.offsetX = (Math.random() * 2 - 1) * 195;
+        }
+      }
+    }
+    for (const gr of this.groundRings) {
+      gr.life -= dt;
+      const prog = 1 - gr.life / gr.maxLife;
+      gr.r = 24 + prog * (gr.maxR - 24);
+    }
+    this.groundRings = this.groundRings.filter((g) => g.life > 0);
 
     // Player timers
     if (p.attackCooldownTimer > 0) p.attackCooldownTimer = Math.max(0, p.attackCooldownTimer - dt);
@@ -433,6 +495,9 @@ export class GameEngine {
           b.dashProgress = 0;
           this.audio.playCounter();
           this._addShake(0.28, 12);
+          this.hitstopTimer = 0.06;
+          this.cameraZoom = 1.06;
+          this.speedLinesTimer = 0.4;
           this._spawnPopup(b.x, b.y - 170, 'PHẢN CÔNG!', '#ffd700', 30);
           this._addCombo(2);
           return;
@@ -473,6 +538,9 @@ export class GameEngine {
     }
     this.audio.playPunchHit();
     this._addShake(0.1, 5);
+    this.hitstopTimer = 0.028;
+    this.cameraZoom = Math.max(this.cameraZoom, 1.028);
+    this.groundRings.push({ x: p.x + side * 60, y: this.groundY, r: 16, maxR: 150, color: '#32cfff', life: 0.28, maxLife: 0.28 });
   }
 
   _triggerAtomicExplosion(bossDmg) {
@@ -859,6 +927,13 @@ export class GameEngine {
     const ctx = this.ctx;
     ctx.save();
 
+    // Dynamic Camera Zoom-Punch centered on Goku
+    if (this.cameraZoom > 1.001) {
+      ctx.translate(this.centerX, this.H * 0.54);
+      ctx.scale(this.cameraZoom, this.cameraZoom);
+      ctx.translate(-this.centerX, -this.H * 0.54);
+    }
+
     // Screen Shake
     if (this.shakeTime > 0) {
       const dx = (Math.random() * 2 - 1) * this.shakeIntensity;
@@ -889,8 +964,9 @@ export class GameEngine {
       ctx.fillRect(0, 0, this.W, this.H);
     }
 
-    // 2. Ground Attack Range subtle indicator
+    // 2. Ground Attack Range + Expanding Shockwave Rings + Ambient Motes
     this._renderGroundZone(ctx);
+    this._renderAmbientAndRocks(ctx);
 
     // 3. Edge Telegraphs (báo hiệu quái xuất hiện)
     this._renderTelegraphs(ctx);
@@ -938,7 +1014,10 @@ export class GameEngine {
       ctx.restore();
     }
 
-    // 10. Screen Flashes
+    // 10. Anime Speed Lines & Screen Flashes
+    if (this.speedLinesTimer > 0) {
+      this._renderSpeedLines(ctx);
+    }
     if (this.redFlash > 0) {
       ctx.fillStyle = `rgba(255, 23, 68, ${this.redFlash * 0.45})`;
       ctx.fillRect(0, 0, this.W, this.H);
@@ -975,6 +1054,73 @@ export class GameEngine {
     ctx.beginPath();
     ctx.ellipse(this.centerX, this.groundY + 4, 56, 14, 0, 0, Math.PI * 2);
     ctx.fill();
+    ctx.restore();
+  }
+
+  _renderAmbientAndRocks(ctx) {
+    // Sunlit ambient energy motes across Planet Namek
+    ctx.save();
+    for (const m of this.ambientMotes) {
+      ctx.globalAlpha = m.a;
+      ctx.fillStyle = '#fff59d';
+      ctx.beginPath();
+      ctx.arc(m.x, m.y, m.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Expanding ground shockwave ellipses
+    for (const gr of this.groundRings) {
+      const alpha = Math.max(0, gr.life / gr.maxLife);
+      ctx.globalAlpha = alpha * 0.75;
+      ctx.strokeStyle = gr.color;
+      ctx.lineWidth = 4 * alpha + 1;
+      ctx.beginPath();
+      ctx.ellipse(gr.x, gr.y + 4, gr.r, gr.r * 0.24, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Levitating Saiyan debris stones around Goku during SSJ1 / Kaioken / Atomic
+    if (this.player && (this.player.ssjTimer > 0 || this.player.kaiokenTimer > 0 || this.atomicFx)) {
+      for (const rk of this.levitatingRocks) {
+        const a = Math.sin((rk.y / 220) * Math.PI);
+        ctx.save();
+        ctx.globalAlpha = a * 0.85;
+        ctx.translate(this.centerX + rk.offsetX, this.groundY - rk.y);
+        ctx.rotate(rk.rot);
+        ctx.fillStyle = '#475569';
+        ctx.strokeStyle = this.atomicFx ? '#e040fb' : this.player.ssjTimer > 0 ? '#ffc928' : '#ff4566';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(-rk.size, -rk.size * 0.4);
+        ctx.lineTo(0, -rk.size);
+        ctx.lineTo(rk.size, -rk.size * 0.2);
+        ctx.lineTo(rk.size * 0.5, rk.size * 0.8);
+        ctx.lineTo(-rk.size * 0.7, rk.size * 0.6);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+    ctx.restore();
+  }
+
+  _renderSpeedLines(ctx) {
+    const alpha = Math.min(0.6, this.speedLinesTimer * 0.8);
+    const t = performance.now() * 0.02;
+    ctx.save();
+    ctx.translate(this.centerX, this.H * 0.5);
+    ctx.strokeStyle = this.atomicFx ? `rgba(224, 64, 251, ${alpha})` : `rgba(255, 201, 40, ${alpha})`;
+    ctx.lineWidth = 2.5;
+    for (let i = 0; i < 36; i++) {
+      const ang = (i / 36) * Math.PI * 2 + Math.sin(t + i) * 0.03;
+      const r1 = 360 + (i % 3) * 45;
+      const r2 = 760;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(ang) * r1, Math.sin(ang) * r1);
+      ctx.lineTo(Math.cos(ang) * r2, Math.sin(ang) * r2);
+      ctx.stroke();
+    }
     ctx.restore();
   }
 

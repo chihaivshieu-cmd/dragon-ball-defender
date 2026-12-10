@@ -14,8 +14,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=Chakra+Petch:ital,wght@0,600;0,700;1,700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles/design-system.css?v=8" />
-  <link rel="stylesheet" href="styles.css?v=8" />
+  <link rel="stylesheet" href="styles/design-system.css?v=9" />
+  <link rel="stylesheet" href="styles.css?v=9" />
 </head>
 <body>
   <div id="game-shell">
@@ -446,8 +446,24 @@
         </div>
       </div>
     </section>
+    <!-- ==================== 8. SAIYAN POWER AWAKENING (LEVEL UP CINEMATIC) ==================== -->
+    <div id="levelup-cinematic" class="levelup-overlay hidden" title="Chạm để bỏ qua">
+      <div class="levelup-card angular-panel">
+        <div class="levelup-kicker">SAIYAN POWER AWAKENING</div>
+        <div class="levelup-stage">
+          <img src="assets/ui/saiyan_awakening.jpg" alt="Saiyan Power Awakening" class="levelup-art" />
+          <canvas id="levelup-vfx-canvas" width="520" height="320" class="levelup-vfx-canvas"></canvas>
+          <div class="levelup-flash"></div>
+        </div>
+        <div class="levelup-footer">
+          <div class="levelup-title">LEVEL UP!</div>
+          <div id="levelup-stat-line" class="levelup-stat">GOKU POWER +1</div>
+          <div class="levelup-badge">NÂNG CẤP THÀNH CÔNG</div>
+        </div>
+      </div>
+    </div>
   </div>
 
-  <script type="module" src="src/main.js?v=8"></script>
+  <script type="module" src="src/main.js?v=9"></script>
 </body>
 </html>

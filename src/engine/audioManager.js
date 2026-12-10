@@ -131,6 +131,15 @@ export class AudioManager {
     notes.forEach((n, i) => this._tone(n, n * 1.01, 0.24, 'triangle', 0.22, i * 0.1));
   }
 
+  playPowerUp() {
+    this.unlock();
+    // Dramatic Saiyan Power Awakening chord + rising energy sweep
+    this._tone(160, 720, 0.45, 'sawtooth', 0.24, 0);
+    this._noise(0.42, 0.22, 2400, 0.04);
+    const chord = [523.25, 659.25, 783.99, 1046.5, 1318.5];
+    chord.forEach((n, i) => this._tone(n, n * 1.02, 0.42, 'triangle', 0.18, 0.16 + i * 0.055));
+  }
+
   playClick() {
     this.unlock();
     this._tone(640, 880, 0.06, 'sine', 0.14);

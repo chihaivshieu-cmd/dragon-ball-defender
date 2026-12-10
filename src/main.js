@@ -29,6 +29,70 @@ let returnScreenFromModal = 'menu';
 let activeUpgradeTab = 'vitality';
 let pendingNextStage = 1;
 let resetConfirmArmed = false;
+let levelUpTimer = null;
+let levelUpRaf = null;
+
+function triggerLevelUpCinematic(itemName, newLevel) {
+  const overlay = document.getElementById('levelup-cinematic');
+  const statLine = document.getElementById('levelup-stat-line');
+  const canvas = document.getElementById('levelup-vfx-canvas');
+  if (!overlay || !statLine || !canvas) return;
+
+  if (levelUpTimer) clearTimeout(levelUpTimer);
+  if (levelUpRaf) cancelAnimationFrame(levelUpRaf);
+
+  statLine.textContent = `${itemName.toUpperCase()} — CẤP ${newLevel}`;
+  overlay.classList.remove('hidden');
+
+  // Re-trigger CSS zoom/flash animations cleanly
+  const art = overlay.querySelector('.levelup-art');
+  const flash = overlay.querySelector('.levelup-flash');
+  if (art) { art.style.animation = 'none'; void art.offsetWidth; art.style.animation = ''; }
+  if (flash) { flash.style.animation = 'none'; void flash.offsetWidth; flash.style.animation = ''; }
+
+  const ctx = canvas.getContext('2d');
+  const burstImg = assets.getByPath('assets/effects/explosion/level_up_burst_sheet_2048.png');
+  const boltImg = assets.getByPath('assets/effects/electricity/plasma_bolt_loop_sheet_2048.png');
+  const start = performance.now();
+
+  function drawVfx(now) {
+    const elapsed = (now - start) / 1000;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    // 61-frame golden Level Up Burst (8x8 @ 256x256)
+    if (burstImg) {
+      const f = Math.min(60, Math.floor(elapsed * 42));
+      const sx = (f % 8) * 256;
+      const sy = Math.floor(f / 8) * 256;
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = Math.max(0, 1 - elapsed / 1.55);
+      ctx.drawImage(burstImg, sx, sy, 256, 256, 70, -40, 380, 380);
+      ctx.restore();
+    }
+
+    // 64-frame Plasma Lightning around Goku
+    if (boltImg) {
+      const f = Math.floor(elapsed * 36) % 64;
+      const sx = (f % 8) * 256;
+      const sy = Math.floor(f / 8) * 256;
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = 0.72;
+      ctx.drawImage(boltImg, sx, sy, 256, 256, 110, 10, 300, 300);
+      ctx.restore();
+    }
+
+    if (elapsed < 1.65 && !overlay.classList.contains('hidden')) {
+      levelUpRaf = requestAnimationFrame(drawVfx);
+    }
+  }
+  levelUpRaf = requestAnimationFrame(drawVfx);
+
+  levelUpTimer = setTimeout(() => {
+    overlay.classList.add('hidden');
+  }, 1650);
+}
 
 // Inject inline SVG icons into static placeholders
 function hydrateIcons() {
@@ -294,8 +358,8 @@ function renderUpgradeUI(justPurchasedId = null) {
       saveManager.data.gold -= cost;
       saveManager.data.upgrades[id] = lv + 1;
       saveManager.save();
-      audio.playLevelComplete();
-      showToast(`Đã nâng cấp: ${item.name} (Cấp ${lv + 1})`, 'gold');
+      audio.playPowerUp();
+      triggerLevelUpCinematic(item.name, lv + 1);
       renderUpgradeUI(id);
 
       document.getElementById('clear-total-gold').textContent = saveManager.data.gold;
@@ -416,6 +480,16 @@ async function init() {
 
   await engine.init();
   refreshMainMenu();
+
+  // Click anywhere on Level Up Cinematic to dismiss immediately
+  const luOverlay = document.getElementById('levelup-cinematic');
+  if (luOverlay) {
+    luOverlay.addEventListener('pointerdown', () => {
+      if (levelUpTimer) clearTimeout(levelUpTimer);
+      if (levelUpRaf) cancelAnimationFrame(levelUpRaf);
+      luOverlay.classList.add('hidden');
+    });
+  }
 
   // Main Menu
   document.getElementById('btn-play').addEventListener('click', () => {

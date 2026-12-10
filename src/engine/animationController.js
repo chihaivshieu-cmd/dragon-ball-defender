@@ -258,11 +258,33 @@ export class CharacterAnimationController {
     ctx.save();
     ctx.translate(x, y);
 
+    // Subtle alive combat motion while feet stay 100% locked to groundY (anchor: 0.5, 1.0)
+    const now = performance.now() * 0.0045;
+    let breathY = 1.0;
+    let breathX = 1.0;
+    let lungeOffsetX = 0;
+
+    if (this.state === ANIM_STATES.IDLE || this.state === ANIM_STATES.VICTORY) {
+      breathY = 1 + Math.sin(now) * 0.016;
+      breathX = 1 - Math.sin(now) * 0.008;
+    } else if (this.state === ANIM_STATES.ATTACKING) {
+      const p = Math.min(1, this.stateElapsed / Math.max(0.15, this.durationOverride || 0.22));
+      const snap = Math.sin(p * Math.PI);
+      lungeOffsetX = this.direction * snap * 26;
+      breathX = 1 + snap * 0.05;
+      breathY = 1 - snap * 0.025;
+    } else if (this.state === ANIM_STATES.HURT) {
+      lungeOffsetX = -this.direction * Math.sin(this.stateElapsed * 42) * 10;
+    } else if (this.state === ANIM_STATES.CASTING_SKILL || this.state === ANIM_STATES.TRANSFORMING) {
+      breathY = 1 + Math.sin(now * 3.2) * 0.024;
+    }
+
+    ctx.translate(lungeOffsetX, 0);
+
     // Flip horizontally only when single sheet has naturalFacing opposite to current direction
     const naturalFacing = def.naturalFacing ?? 1;
-    if (this.direction !== naturalFacing) {
-      ctx.scale(-1, 1);
-    }
+    const flipSign = this.direction !== naturalFacing ? -1 : 1;
+    ctx.scale(flipSign * breathX, breathY);
 
     // Anchor at bottom-center (0.5, 1.0) so feet stay locked to groundY
     ctx.drawImage(img, sx, sy, fw, fh, -drawW / 2, -drawH, drawW, drawH);
