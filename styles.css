@@ -794,8 +794,8 @@ kbd {
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: 205px 1fr 265px;
-  gap: 20px;
+  grid-template-columns: 185px minmax(0, 1fr) 240px;
+  gap: 18px;
 }
 
 .armory-sidebar {
@@ -891,12 +891,14 @@ kbd {
   display: flex;
   flex-direction: column;
   gap: 4px;
+  min-width: 0;
 }
 
 .up-title-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 6px 10px;
 }
 
 .up-title {
