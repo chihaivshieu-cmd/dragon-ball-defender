@@ -38,7 +38,7 @@ let levelUpRaf = null;
 let isPurchasing = false;
 let previewFormOverride = null;
 
-function triggerLevelUpCinematic(itemName, newLevel, categoryId = 'power', accentColor = '#FFD33D') {
+function triggerLevelUpCinematic(itemName, newLevel, categoryId = 'power', accentColor = '#FFD33D', splashUrl = null) {
   const overlay = document.getElementById('levelup-cinematic');
   const card = overlay?.querySelector('.levelup-card');
   const kicker = overlay?.querySelector('.levelup-kicker');
@@ -67,10 +67,15 @@ function triggerLevelUpCinematic(itemName, newLevel, categoryId = 'power', accen
       : `${itemName.toUpperCase()} — CẤP ${newLevel}`;
   overlay.classList.remove('hidden');
 
-  // Re-trigger CSS zoom/flash animations cleanly
+  // Re-trigger CSS zoom/flash animations cleanly & swap to form-specific epic artwork!
   const art = overlay.querySelector('.levelup-art');
   const flash = overlay.querySelector('.levelup-flash');
-  if (art) { art.style.animation = 'none'; void art.offsetWidth; art.style.animation = ''; }
+  if (art) {
+    art.src = splashUrl || 'assets/ui/saiyan_awakening.jpg';
+    art.style.animation = 'none';
+    void art.offsetWidth;
+    art.style.animation = '';
+  }
   if (flash) { flash.style.animation = 'none'; void flash.offsetWidth; flash.style.animation = ''; }
 
   const ctx = canvas.getContext('2d');
@@ -538,7 +543,13 @@ function renderUpgradeUI(justPurchasedId = null) {
       audio.playPowerUp();
       const formObj = item.formId ? getFormById(item.formId) : null;
       if (formObj) previewFormOverride = formObj.id;
-      triggerLevelUpCinematic(item.name, lv + 1, group.id, formObj ? formObj.auraColor : group.color);
+      triggerLevelUpCinematic(
+        item.name,
+        lv + 1,
+        group.id,
+        formObj ? formObj.auraColor : group.color,
+        formObj?.splash || null
+      );
       renderUpgradeUI(id);
 
       document.getElementById('clear-total-gold').textContent = saveManager.data.gold;

@@ -3,7 +3,7 @@
  * Luôn ưu tiên tải bản mới nhất khi có mạng (để khi cập nhật trên PC, điện thoại nhận ngay bản mới),
  * và dùng cache dự phòng khi mất mạng.
  */
-const CACHE_NAME = 'db-defender-pwa-v8';
+const CACHE_NAME = 'db-defender-pwa-v9';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();

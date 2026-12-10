@@ -73,6 +73,8 @@ export class GameEngine {
     }));
     this.groundRings = [];
     this.flyingKnockbacks = [];
+    this.afterimages = [];
+    this.activeSplashPath = 'assets/characters/goku/ssj1/splash.jpg';
 
     // Entities
     this.player = null;
@@ -155,6 +157,7 @@ export class GameEngine {
     this.ssjSplashTimer = 0;
     this.boss = null;
     this.flyingKnockbacks = [];
+    this.afterimages = [];
     this.vfx.clear();
     this.renderer3D.clearAll();
     this.anim.setForm('base');
@@ -253,6 +256,18 @@ export class GameEngine {
     // Chuyển trạng thái animation đấm trái/phải qua CharacterAnimationController
     this.anim.playPunch(side, 0.22);
 
+    // Dư ảnh tốc độ anime (Afterimage Ghost Trail) giúp cú đấm mượt & sống động như Dragon Ball FighterZ!
+    const punchSheet = p.activeForm ? p.activeForm.punchSheet : 'assets/characters/goku/base/punch_right/sheet.png';
+    this.afterimages.push({
+      sheet: punchSheet,
+      x: p.x - side * 14,
+      y: p.y,
+      side,
+      life: 0.20,
+      maxLife: 0.20,
+      color: p.activeForm ? p.activeForm.auraColor : '#35d7ff',
+    });
+
     // Hiệu ứng luồng xung lực đấm HD (ion_thruster_loop_sheet_2048.png)
     this.vfx.spawn('punch_thruster', p.x + side * 92, p.y - 145, {
       size: 165,
@@ -308,10 +323,11 @@ export class GameEngine {
       }
 
       p.ki = Math.max(0, p.ki - nextForm.kiCost);
-      p.cooldowns.ssj1 = 3.5; // Hồi ngắn để có thể lên tiếp SSJ2/SSJ3/Red/Blue/UI khi đủ Ki!
+      p.cooldowns.ssj1 = 3.5; // Hồi ngắn để có thể lên tiếp SSJ2/SSJ3/Red/Blue/UI/SSJ5 khi đủ Ki!
       p.activeForm = nextForm; // GIỮ VĨNH VIỄN ĐẾN CUỐI TRẬN!
+      this.activeSplashPath = nextForm.splash || 'assets/ui/saiyan_awakening.jpg';
       this.saveManager.data.transformsDone = (this.saveManager.data.transformsDone || 0) + 1;
-      this.ssjSplashTimer = 0.55;
+      this.ssjSplashTimer = 0.85;
       this.whiteFlash = 0.65;
       this.cameraZoom = 1.09;
       this.speedLinesTimer = 0.95;
@@ -455,6 +471,8 @@ export class GameEngine {
       kb.life -= dt;
     }
     this.flyingKnockbacks = this.flyingKnockbacks.filter((k) => k.life > 0);
+    for (const af of this.afterimages) af.life -= dt;
+    this.afterimages = this.afterimages.filter((a) => a.life > 0);
 
     // Player timers
     if (p.attackCooldownTimer > 0) p.attackCooldownTimer = Math.max(0, p.attackCooldownTimer - dt);
@@ -1068,13 +1086,37 @@ export class GameEngine {
     this._renderParticles(ctx);
     this._renderPopups(ctx);
 
-    // 8. SSJ Transformation Brief Splash Overlay
+    // 8. Epic Transformation Cut-In Banner (hiển thị đúng hình dạng biến hình: SSJ1 / Blue / UI / SSJ5!)
     if (this.ssjSplashTimer > 0) {
-      const splash = this.assets.get('goku_ssj1_splash');
+      const splash = this.assets.getByPath(this.activeSplashPath) || this.assets.get('goku_ssj1_splash');
       if (splash) {
+        const p = Math.min(1, this.ssjSplashTimer * 2.2);
+        const stripH = 260;
+        const stripY = (this.H - stripH) / 2;
         ctx.save();
-        ctx.globalAlpha = Math.min(0.85, this.ssjSplashTimer * 1.4);
-        ctx.drawImage(splash, 0, 0, this.W, this.H);
+        ctx.globalAlpha = Math.min(0.94, p);
+        // Diagonal anime cut-in clip
+        ctx.beginPath();
+        ctx.moveTo(0, stripY + 26);
+        ctx.lineTo(this.W, stripY - 26);
+        ctx.lineTo(this.W, stripY + stripH - 26);
+        ctx.lineTo(0, stripY + stripH + 26);
+        ctx.closePath();
+        ctx.clip();
+        const scale = Math.max(this.W / splash.width, (stripH + 80) / splash.height);
+        const dw = splash.width * scale;
+        const dh = splash.height * scale;
+        ctx.drawImage(splash, (this.W - dw) / 2, stripY + stripH / 2 - dh * 0.35, dw, dh);
+        ctx.restore();
+
+        // Glowing cut-in border lines
+        ctx.save();
+        ctx.strokeStyle = this.player?.activeForm?.auraColor || '#FFD33D';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(0, stripY + 26); ctx.lineTo(this.W, stripY - 26);
+        ctx.moveTo(0, stripY + stripH + 26); ctx.lineTo(this.W, stripY + stripH - 26);
+        ctx.stroke();
         ctx.restore();
       }
     }
@@ -1232,6 +1274,23 @@ export class GameEngine {
     } else if (isKaioken) {
       this.vfx.drawLoop(ctx, 'fire_loop_hd', p.x, p.y - 155, 370, 370, { alpha: 0.85 });
       this.vfx.drawLoop(ctx, 'notification_pulse', p.x, p.y - 150, 260, 260, { alpha: 0.42 });
+    }
+
+    // 2B. Dư ảnh tốc độ anime phía sau Goku khi đấm nhanh
+    for (const af of this.afterimages) {
+      const img = this.assets.getByPath(af.sheet);
+      if (!img) continue;
+      const fw = img.width / 6;
+      const fh = img.height;
+      const drawH = 315;
+      const drawW = drawH * (fw / fh);
+      ctx.save();
+      ctx.globalAlpha = (af.life / af.maxLife) * 0.42;
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.translate(af.x, af.y);
+      ctx.scale(af.side === -1 ? -1 : 1, 1);
+      ctx.drawImage(img, fw * 2, 0, fw, fh, -drawW / 2, -drawH, drawW, drawH);
+      ctx.restore();
     }
 
     // 3. Nếu Three.js 3D chưa sẵn sàng thì dùng fallback 2D; khi 3D hoạt động thì Goku 3D vẽ trực tiếp trên WebGL!

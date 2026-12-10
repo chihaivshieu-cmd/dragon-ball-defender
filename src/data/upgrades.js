@@ -197,6 +197,18 @@ export const UPGRADE_GROUPS = [
         isUnlockable: true,
         effectText: () => '+360% ST Boss, +56% tốc đánh, +6 xuyên quái',
       },
+      {
+        id: 'skill_ssj5',
+        formId: 'ssj5',
+        requires: 'skill_ui',
+        name: 'Super Saiyan 5 (Omni God)',
+        desc: 'Hào quang cầu vồng & tóc trắng dài tối thượng — giữ đến hết màn!',
+        maxLevel: 1,
+        baseCost: 3500,
+        costScale: 1,
+        isUnlockable: true,
+        effectText: () => '+480% ST Boss, +65% tốc đánh, +8 xuyên quái',
+      },
     ],
   },
 ];

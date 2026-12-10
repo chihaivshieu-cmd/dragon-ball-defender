@@ -37,6 +37,7 @@ export function getDefaultSave() {
       skill_ssg: 0,
       skill_ssb: 0,
       skill_ui: 0,
+      skill_ssj5: 0,
     },
     settings: {
       musicVolume: 0.5,
