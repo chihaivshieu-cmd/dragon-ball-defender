@@ -14,8 +14,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=Chakra+Petch:ital,wght@0,600;0,700;1,700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles/design-system.css?v=9" />
-  <link rel="stylesheet" href="styles.css?v=9" />
+  <link rel="stylesheet" href="styles/design-system.css?v=10" />
+  <link rel="stylesheet" href="styles.css?v=10" />
 </head>
 <body>
   <div id="game-shell">
@@ -183,18 +183,18 @@
             <span class="orb-label">Kaioken</span>
           </button>
 
-          <!-- SKILL 3: SUPER SAIYAN 1 -->
-          <button id="skill-btn-ssj1" class="skill-orb ssj-orb locked" data-skill="ssj1" title="Super Saiyan 1 (Phím 3)">
-            <div class="orb-ring"></div>
+          <!-- SKILL 3: SUPER SAIYAN EVOLUTION (SSJ1 -> SSJ2 -> SSJ3 -> SSJ4 -> RED -> BLUE -> UI) -->
+          <button id="skill-btn-ssj1" class="skill-orb ssj-orb locked" data-skill="ssj1" title="Biến hình Super Saiyan (Phím 3) — Giữ trạng thái đến cuối trận!">
+            <div class="orb-ring" id="ssj-orb-ring"></div>
             <div class="orb-core">
-              <img src="assets/characters/goku/ssj1/splash.jpg" alt="Super Saiyan 1" class="orb-img" />
+              <img src="assets/characters/goku/ssj1/splash.jpg" alt="Super Saiyan" class="orb-img" />
               <div class="orb-radial-cd" id="cd-mask-ssj1"></div>
               <span class="orb-cd-num" id="cd-text-ssj1"></span>
               <span class="orb-lock-overlay" data-icon="lock"></span>
             </div>
             <span class="orb-key">3</span>
-            <span class="orb-ki">45 KI</span>
-            <span class="orb-label">SSJ 1</span>
+            <span class="orb-ki" id="ssj-orb-ki">40 KI</span>
+            <span class="orb-label" id="ssj-orb-label">SSJ 1</span>
           </button>
         </div>
 
@@ -254,15 +254,15 @@
       <div class="angular-panel armory-panel">
         <div class="armory-header">
           <div class="armory-title-group">
-            <span class="armory-kicker">SAIYAN ARMORY</span>
-            <h2>Nâng cấp &amp; Nhân vật</h2>
+            <span class="armory-kicker">SAIYAN ARMORY • POWER EVOLUTION CENTER</span>
+            <h2>Nâng cấp &amp; Tiến hóa Super Saiyan</h2>
           </div>
           <div class="armory-header-right">
             <div class="gold-counter large">
               <span class="gold-svg" data-icon="gold"></span>
               <span id="upgrade-gold-display" class="gold-val">0</span>
             </div>
-            <button id="btn-upgrade-close" class="saiyan-btn btn-ghost btn-sm">Quay lại</button>
+            <button id="btn-upgrade-close" class="saiyan-btn btn-secondary btn-sm">Quay lại</button>
           </div>
         </div>
 
@@ -285,9 +285,13 @@
             <div class="preview-info">
               <div class="preview-name-row">
                 <h3 id="preview-char-name">Son Goku</h3>
-                <span id="preview-form-badge" class="form-badge">Base</span>
+                <span id="preview-form-badge" class="form-badge">Base Form</span>
               </div>
               <p id="preview-char-title" class="preview-sub">Chiến Binh Saiyan</p>
+              <div class="power-level-box">
+                <span class="pl-label">CHỈ SỐ SỨC MẠNH</span>
+                <strong id="preview-power-level" class="pl-value">10,000</strong>
+              </div>
               <div id="preview-stats" class="preview-stats-list"></div>
             </div>
           </aside>
@@ -464,6 +468,6 @@
     </div>
   </div>
 
-  <script type="module" src="src/main.js?v=9"></script>
+  <script type="module" src="src/main.js?v=10"></script>
 </body>
 </html>

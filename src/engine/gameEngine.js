@@ -9,6 +9,7 @@
 import { CHARACTERS } from '../data/characters.js';
 import { SKILLS } from '../data/skills.js';
 import { ENEMY_TYPES, BOSSES, getStageConfig } from '../data/stages.js';
+import { SAIYAN_FORMS, getUnlockedForms } from '../data/forms.js';
 import { CharacterAnimationController } from './animationController.js';
 import { VFXEngine } from './vfxEngine.js';
 
@@ -135,7 +136,7 @@ export class GameEngine {
       invulnTimer: 0,
       hurtTimer: 0,
       kaiokenTimer: 0,
-      ssjTimer: 0,
+      activeForm: null,  // null (Base) hoặc object từ SAIYAN_FORMS — GIỮ ĐẾN CUỐI TRẬN!
       cooldowns: { atomic: 0, kaioken: 0, ssj1: 0 },
       stats,
     };
@@ -236,9 +237,9 @@ export class GameEngine {
 
     let cd = p.stats.attackCooldown;
     if (p.kaiokenTimer > 0) cd /= SKILLS.kaioken.attackSpeedMult;
-    if (p.ssjTimer > 0) cd /= SKILLS.ssj1.attackSpeedMult;
+    if (p.activeForm) cd /= p.activeForm.attackSpeedMult;
 
-    p.attackCooldownTimer = Math.max(0.11, cd);
+    p.attackCooldownTimer = Math.max(0.10, cd);
     p.punchAnimTimer = 0.22;
     p.pendingHit = { timer: p.stats.hitDelay, side };
 
@@ -253,15 +254,24 @@ export class GameEngine {
       layer: 'front',
     });
 
-    // Vệt đấm anime
+    // Vệt đấm anime theo màu dạng biến hình hiện tại
     this.slashArcs.push({
       x: p.x + side * 82,
       y: p.y - 145,
       side,
       timer: 0.18,
       maxTimer: 0.18,
-      color: p.ssjTimer > 0 ? '#ffd700' : p.kaiokenTimer > 0 ? '#ff3d3d' : '#32cfff',
+      color: p.activeForm ? p.activeForm.auraColor : p.kaiokenTimer > 0 ? '#ff4967' : '#35d7ff',
     });
+  }
+
+  _getNextTransformForm() {
+    const unlocked = getUnlockedForms(this.saveManager.data.upgrades);
+    if (unlocked.length === 0) return null;
+    if (!this.player || !this.player.activeForm) return unlocked[0];
+    const curIdx = unlocked.findIndex((f) => f.id === this.player.activeForm.id);
+    if (curIdx >= 0 && curIdx + 1 < unlocked.length) return unlocked[curIdx + 1];
+    return null; // Đã đạt dạng biến hình cao nhất đã mở trong trận này!
   }
 
   castSkill(skillId) {
@@ -270,20 +280,57 @@ export class GameEngine {
     if (!skill) return false;
 
     const up = this.saveManager.data.upgrades;
+    const p = this.player;
+
+    // Xử lý biến hình Super Saiyan 7 cấp — GIỮ TRẠNG THÁI ĐẾN CUỐI TRẬN!
+    if (skillId === 'ssj1') {
+      const unlocked = getUnlockedForms(up);
+      if (unlocked.length === 0) {
+        this._spawnPopup(this.centerX, this.groundY - 210, 'CHƯA MỞ KHÓA SSJ!', '#94a3b8', 22);
+        return false;
+      }
+      const nextForm = this._getNextTransformForm();
+      if (!nextForm) {
+        this._spawnPopup(this.centerX, this.groundY - 210, `ĐANG Ở DẠNG ${p.activeForm.shortName}!`, p.activeForm.auraColor, 22);
+        return false;
+      }
+      if (p.cooldowns.ssj1 > 0) return false;
+      if (p.ki < nextForm.kiCost) {
+        this._spawnPopup(this.centerX, this.groundY - 210, `CẦN ${nextForm.kiCost} KI!`, '#35d7ff', 22);
+        return false;
+      }
+
+      p.ki = Math.max(0, p.ki - nextForm.kiCost);
+      p.cooldowns.ssj1 = 3.5; // Hồi ngắn để có thể lên tiếp SSJ2/SSJ3/Red/Blue/UI khi đủ Ki!
+      p.activeForm = nextForm; // GIỮ VĨNH VIỄN ĐẾN CUỐI TRẬN!
+      this.ssjSplashTimer = 0.55;
+      this.whiteFlash = 0.65;
+      this.cameraZoom = 1.09;
+      this.speedLinesTimer = 0.95;
+      this.groundRings.push({ x: this.centerX, y: this.groundY, r: 28, maxR: 460, color: nextForm.auraColor, life: 0.6, maxLife: 0.6 });
+      this.anim.playTransformation(nextForm.id, 0.72);
+      this.vfx.spawn('level_up_burst', p.x, p.y - 150, { size: 400, layer: 'front' });
+      this.audio.playTransform();
+      this._addShake(0.55, 14);
+      this._spawnBurst(p.x, p.y - 140, nextForm.auraColor, 40);
+      this._spawnPopup(this.centerX, this.groundY - 290, nextForm.banner, nextForm.auraColor, 34);
+      this._emitHud();
+      this._emitSkills();
+      return true;
+    }
+
     const isUnlocked =
       skill.unlockedByDefault ||
-      (skillId === 'kaioken' && (up.skill_kaioken || 0) > 0) ||
-      (skillId === 'ssj1' && (up.skill_ssj1 || 0) > 0);
+      (skillId === 'kaioken' && (up.skill_kaioken || 0) > 0);
 
     if (!isUnlocked) {
       this._spawnPopup(this.centerX, this.groundY - 210, 'CHƯA MỞ KHÓA!', '#94a3b8', 22);
       return false;
     }
 
-    const p = this.player;
     if (p.cooldowns[skillId] > 0) return false;
     if (p.ki < skill.kiCost) {
-      this._spawnPopup(this.centerX, this.groundY - 210, 'KHÔNG ĐỦ KI!', '#38bdf8', 22);
+      this._spawnPopup(this.centerX, this.groundY - 210, 'KHÔNG ĐỦ KI!', '#35d7ff', 22);
       return false;
     }
 
@@ -323,21 +370,6 @@ export class GameEngine {
       this.groundRings.push({ x: this.centerX, y: this.groundY, r: 24, maxR: 280, color: '#ff4566', life: 0.45, maxLife: 0.45 });
       this._spawnBurst(p.x, p.y - 135, '#ff1744', 24);
       this._spawnPopup(this.centerX, this.groundY - 270, 'KAIOKEN!', '#ff5252', 30);
-    } else if (skillId === 'ssj1') {
-      const lv = Math.max(1, up.skill_ssj1 || 1);
-      p.cooldowns.ssj1 = skill.cooldown;
-      p.ssjTimer = skill.duration + (lv - 1) * 2.5;
-      this.ssjSplashTimer = 0.65;
-      this.whiteFlash = 0.7;
-      this.cameraZoom = 1.08;
-      this.speedLinesTimer = 0.9;
-      this.groundRings.push({ x: this.centerX, y: this.groundY, r: 28, maxR: 420, color: '#ffc928', life: 0.55, maxLife: 0.55 });
-      this.anim.playTransformation(0.75);
-      this.vfx.spawn('level_up_burst', p.x, p.y - 150, { size: 380, layer: 'front' });
-      this.audio.playTransform();
-      this._addShake(0.55, 13);
-      this._spawnBurst(p.x, p.y - 140, '#ffd700', 36);
-      this._spawnPopup(this.centerX, this.groundY - 285, 'SUPER SAIYAN!', '#ffd700', 34);
     }
 
     this._emitHud();
@@ -386,7 +418,7 @@ export class GameEngine {
       if (m.x < -10) m.x = this.W + 10;
       if (m.y < -10) m.y = this.H + 10;
     }
-    if (p.ssjTimer > 0 || p.kaiokenTimer > 0 || this.atomicFx) {
+    if (p.activeForm || p.kaiokenTimer > 0 || this.atomicFx) {
       for (const rk of this.levitatingRocks) {
         rk.y += rk.speed * dt;
         rk.rot += dt * 3.2;
@@ -409,10 +441,6 @@ export class GameEngine {
     if (p.invulnTimer > 0) p.invulnTimer = Math.max(0, p.invulnTimer - dt);
     if (p.hurtTimer > 0) p.hurtTimer = Math.max(0, p.hurtTimer - dt);
     if (p.kaiokenTimer > 0) p.kaiokenTimer = Math.max(0, p.kaiokenTimer - dt);
-    if (p.ssjTimer > 0) {
-      p.ssjTimer = Math.max(0, p.ssjTimer - dt);
-      if (p.ssjTimer === 0) this.anim.setForm('base');
-    }
     this.anim.update(dt);
     this.vfx.update(dt);
     if (p.comboTimer > 0) {
@@ -478,7 +506,7 @@ export class GameEngine {
     const p = this.player;
     let range = p.stats.attackRange;
     if (p.kaiokenTimer > 0) range += SKILLS.kaioken.rangeBonus;
-    if (p.ssjTimer > 0) range += 28;
+    if (p.activeForm) range += 32;
 
     // 1. Boss Battle hit check
     if (this.boss && this.boss.state !== 'defeated') {
@@ -488,7 +516,7 @@ export class GameEngine {
         if (b.state === 'warning' || b.state === 'attack') {
           let dmg = p.stats.bossDamage * 2.1;
           if (p.kaiokenTimer > 0) dmg *= SKILLS.kaioken.bossDamageMult;
-          if (p.ssjTimer > 0) dmg *= SKILLS.ssj1.bossDamageMult;
+          if (p.activeForm) dmg *= p.activeForm.bossDamageMult;
           this._damageBoss(dmg, true);
           b.state = 'stagger';
           b.stateTimer = 1.4;
@@ -507,7 +535,7 @@ export class GameEngine {
         if (dist <= range + 95) {
           let dmg = p.stats.bossDamage;
           if (p.kaiokenTimer > 0) dmg *= SKILLS.kaioken.bossDamageMult;
-          if (p.ssjTimer > 0) dmg *= SKILLS.ssj1.bossDamageMult;
+          if (p.activeForm) dmg *= p.activeForm.bossDamageMult;
           if (b.state === 'stagger') dmg *= 1.35;
           this._damageBoss(dmg, false);
           this.audio.playPunchHit();
@@ -530,7 +558,7 @@ export class GameEngine {
       return;
     }
 
-    const maxHits = p.ssjTimer > 0 ? Math.max(3, p.stats.pierceCount + 1) : p.stats.pierceCount;
+    const maxHits = p.activeForm ? p.stats.pierceCount + p.activeForm.pierceBonus : p.stats.pierceCount;
     const targets = candidates.slice(0, maxHits);
 
     for (const enemy of targets) {
@@ -556,7 +584,7 @@ export class GameEngine {
     // Huge damage to Boss if in Boss Battle
     if (this.boss && this.boss.state !== 'defeated') {
       let dmg = bossDmg;
-      if (this.player.ssjTimer > 0) dmg *= 1.25;
+      if (this.player.activeForm) dmg *= 1 + (this.player.activeForm.bossDamageMult - 1) * 0.45;
       this._damageBoss(dmg, true);
       if (this.boss.state !== 'defeated') {
         this.boss.state = 'stagger';
@@ -1079,8 +1107,8 @@ export class GameEngine {
       ctx.stroke();
     }
 
-    // Levitating Saiyan debris stones around Goku during SSJ1 / Kaioken / Atomic
-    if (this.player && (this.player.ssjTimer > 0 || this.player.kaiokenTimer > 0 || this.atomicFx)) {
+    // Levitating Saiyan debris stones around Goku during Saiyan Forms / Kaioken / Atomic
+    if (this.player && (this.player.activeForm || this.player.kaiokenTimer > 0 || this.atomicFx)) {
       for (const rk of this.levitatingRocks) {
         const a = Math.sin((rk.y / 220) * Math.PI);
         ctx.save();
@@ -1088,7 +1116,7 @@ export class GameEngine {
         ctx.translate(this.centerX + rk.offsetX, this.groundY - rk.y);
         ctx.rotate(rk.rot);
         ctx.fillStyle = '#475569';
-        ctx.strokeStyle = this.atomicFx ? '#e040fb' : this.player.ssjTimer > 0 ? '#ffc928' : '#ff4566';
+        ctx.strokeStyle = this.atomicFx ? '#e040fb' : this.player.activeForm ? this.player.activeForm.auraColor : '#ff4566';
         ctx.lineWidth = 1.4;
         ctx.beginPath();
         ctx.moveTo(-rk.size, -rk.size * 0.4);
@@ -1133,19 +1161,22 @@ export class GameEngine {
       ctx.globalAlpha = 0.45;
     }
 
-    const isSSJ = p.ssjTimer > 0;
+    const activeForm = p.activeForm;
     const isKaioken = p.kaiokenTimer > 0;
 
     // 1. Vòng năng lượng dưới chân Goku (hover_pad_glow_loop_sheet_2048.png)
     this.vfx.drawLoop(ctx, 'hover_pad_glow', p.x, p.y - 4, 190, 56, { alpha: 0.72 });
 
-    // 2. Hào quang HD Sprite Sheet phía sau Goku (không che nhân vật)
+    // 2. Hào quang HD Sprite Sheet phía sau Goku theo đúng màu dạng biến hình (SSJ1/2/3/4/Red/Blue/UI)
     if (this.atomicFx) {
       this.vfx.drawLoop(ctx, 'loading_ring', p.x, p.y - 150, 320, 320, { alpha: 0.8 });
       this.vfx.drawLoop(ctx, 'energy_orb', p.x, p.y - 155, 220, 220, { alpha: 0.75 });
-    } else if (isSSJ) {
-      this.vfx.drawLoop(ctx, 'qi_aura_hd', p.x, p.y - 155, 390, 390, { alpha: 0.88 });
-      this.vfx.drawLoop(ctx, 'plasma_bolt', p.x, p.y - 155, 310, 310, { alpha: 0.82 });
+    } else if (activeForm) {
+      this._drawAura(ctx, p.x, p.y - 145, activeForm.auraColor, activeForm.lightningColor, 1.35);
+      this.vfx.drawLoop(ctx, 'qi_aura_hd', p.x, p.y - 155, 390, 390, { alpha: 0.78 });
+      if (activeForm.hasLightning) {
+        this.vfx.drawLoop(ctx, 'plasma_bolt', p.x, p.y - 155, 310, 310, { alpha: 0.82 });
+      }
     } else if (isKaioken) {
       this.vfx.drawLoop(ctx, 'fire_loop_hd', p.x, p.y - 155, 370, 370, { alpha: 0.85 });
       this.vfx.drawLoop(ctx, 'notification_pulse', p.x, p.y - 150, 260, 260, { alpha: 0.42 });
@@ -1425,8 +1456,7 @@ export class GameEngine {
       ki: this.player.ki,
       maxKi: this.player.maxKi,
       combo: this.player.combo,
-      isSSJ: this.player.ssjTimer > 0,
-      ssjTimer: this.player.ssjTimer,
+      activeForm: this.player.activeForm,
       isKaioken: this.player.kaiokenTimer > 0,
     });
   }
@@ -1436,6 +1466,8 @@ export class GameEngine {
     const up = this.saveManager.data.upgrades;
     const p = this.player;
     const atomicMaxCd = Math.max(4.5, SKILLS.atomic.cooldown - (up.skill_atomic || 0) * 0.7);
+    const unlockedForms = getUnlockedForms(up);
+    const nextForm = this._getNextTransformForm();
     this.callbacks.onSkillUpdate({
       ki: p.ki,
       skills: {
@@ -1454,11 +1486,14 @@ export class GameEngine {
           active: p.kaiokenTimer > 0,
         },
         ssj1: {
-          unlocked: (up.skill_ssj1 || 0) > 0,
+          unlocked: unlockedForms.length > 0,
           cooldown: p.cooldowns.ssj1,
-          maxCooldown: SKILLS.ssj1.cooldown,
-          kiCost: SKILLS.ssj1.kiCost,
-          active: p.ssjTimer > 0,
+          maxCooldown: 3.5,
+          kiCost: nextForm ? nextForm.kiCost : 0,
+          active: Boolean(p.activeForm),
+          maxedInStage: unlockedForms.length > 0 && !nextForm,
+          nextFormLabel: nextForm ? nextForm.shortName : (p.activeForm ? p.activeForm.shortName : 'SSJ 1'),
+          ringColor: nextForm ? nextForm.auraColor : (p.activeForm ? p.activeForm.auraColor : '#FFD33D'),
         },
       },
     });

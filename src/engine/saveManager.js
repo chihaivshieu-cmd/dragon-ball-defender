@@ -25,6 +25,12 @@ export function getDefaultSave() {
       skill_atomic: 0,    // đã mở mặc định (cấp 1 = 0 upgrade)
       skill_kaioken: 0,   // 0 = chưa mở khóa, >=1 = đã mở
       skill_ssj1: 0,      // 0 = chưa mở khóa, >=1 = đã mở
+      skill_ssj2: 0,
+      skill_ssj3: 0,
+      skill_ssj4: 0,
+      skill_ssg: 0,
+      skill_ssb: 0,
+      skill_ui: 0,
     },
     settings: {
       musicVolume: 0.5,

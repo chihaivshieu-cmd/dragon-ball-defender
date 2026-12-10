@@ -4,22 +4,23 @@
    ========================================================================== */
 
 :root {
-  /* Core Palette (Strict Spec) */
-  --bg-deep: #080E1B;
-  --panel-main: #111D30;
-  --panel-sub: #1C2B43;
-  --panel-glass: rgba(17, 29, 48, 0.84);
-  --panel-glass-strong: rgba(17, 29, 48, 0.94);
+  /* Core Palette (Master Directive V3.0) */
+  --bg-deep: #070D18;
+  --panel-main: #101D30;
+  --panel-sub: #172941;
+  --panel-elevated: #203652;
+  --panel-glass: rgba(16, 29, 48, 0.88);
+  --panel-glass-strong: rgba(16, 29, 48, 0.96);
 
   --orange: #FF741C;
   --orange-dark: #D9530A;
-  --gold: #FFC928;
-  --cyan: #32CFFF;
-  --red: #FF4566;
+  --gold: #FFD33D;
+  --cyan: #35D7FF;
+  --red: #FF4967;
   --atomic: #C84BFF;
   --text-main: #F6F8FC;
-  --text-muted: #98A9C4;
-  --text-dim: #667894;
+  --text-muted: #A9B8CD;
+  --text-dim: #6B7E9A;
 
   --line-subtle: rgba(246, 248, 252, 0.12);
   --line-cyan: rgba(50, 207, 255, 0.42);

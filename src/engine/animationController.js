@@ -6,6 +6,8 @@
  * - Tự động giữ điểm neo cố định tại chân nhân vật (anchor: 0.5, 1.0)
  * - Không bao giờ xung đột animation hoặc kẹt trạng thái
  */
+import { getFormById } from '../data/forms.js';
+
 export const ANIM_STATES = {
   IDLE: 'IDLE',
   TURNING: 'TURNING',
@@ -102,17 +104,31 @@ export class CharacterAnimationController {
   }
 
   _resolveDef(animationName) {
+    // Support all 7 Saiyan Evolution forms dynamically
+    const saiyanForm = getFormById(this.form);
+    if (saiyanForm) {
+      const isPunch = animationName.includes('PUNCH') || animationName.includes('SKILL');
+      return {
+        sheet: isPunch ? saiyanForm.punchSprite : saiyanForm.idleSprite,
+        cols: 1,
+        rows: 1,
+        frames: 1,
+        fps: isPunch ? 24 : 12,
+        loop: !isPunch && !animationName.includes('TRANSFORMATION') && !animationName.includes('HIT'),
+        naturalFacing: isPunch ? -1 : 1,
+      };
+    }
+
     const m = this.manifests[this.form] || this.manifests.base;
     if (m && m.animations && m.animations[animationName]) {
       return m.animations[animationName];
     }
-    // Fallback cross-form lookup
     const baseM = this.manifests.base;
     if (baseM && baseM.animations && baseM.animations[animationName]) {
       return baseM.animations[animationName];
     }
     return {
-      sheet: this.form === 'ssj1' ? 'assets/characters/goku/ssj1/idle.png' : 'assets/characters/goku/base/idle.png',
+      sheet: 'assets/characters/goku/base/idle.png',
       cols: 1,
       rows: 1,
       frames: 1,
@@ -154,12 +170,12 @@ export class CharacterAnimationController {
   }
 
   playIdle() {
-    this.play(this.form === 'ssj1' ? 'SSJ_IDLE' : 'IDLE', { state: ANIM_STATES.IDLE });
+    this.play(this.form !== 'base' ? 'SSJ_IDLE' : 'IDLE', { state: ANIM_STATES.IDLE });
   }
 
   playPunch(side, duration = 0.22) {
     this.setDirection(side);
-    const prefix = this.form === 'ssj1' ? 'SSJ_' : '';
+    const prefix = this.form !== 'base' ? 'SSJ_' : '';
     const anim = side === -1 ? `${prefix}PUNCH_LEFT` : `${prefix}PUNCH_RIGHT`;
     this.play(anim, { state: ANIM_STATES.ATTACKING, duration, force: true });
   }
@@ -169,12 +185,12 @@ export class CharacterAnimationController {
   }
 
   playSkillCast(duration = 0.9) {
-    const anim = this.form === 'ssj1' ? 'SSJ_SKILL_CAST' : 'SKILL_CAST';
+    const anim = this.form !== 'base' ? 'SSJ_SKILL_CAST' : 'SKILL_CAST';
     this.play(anim, { state: ANIM_STATES.CASTING_SKILL, duration, force: true });
   }
 
-  playTransformation(duration = 0.7) {
-    this.form = 'ssj1';
+  playTransformation(formId = 'ssj1', duration = 0.7) {
+    this.form = formId;
     this.play('SSJ_TRANSFORMATION', { state: ANIM_STATES.TRANSFORMING, duration, force: true });
   }
 

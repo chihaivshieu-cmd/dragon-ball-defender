@@ -1,0 +1,138 @@
+/**
+ * Hệ thống 7 Cấp Tiến Hóa Super Saiyan — GIỮ TRẠNG THÁI ĐẾN CUỐI TRẬN!
+ * Mỗi cấp mở khóa tuần tự: SSJ1 -> SSJ2 -> SSJ3 -> SSJ4 -> SSG Red -> SSB Blue -> Ultra Instinct
+ */
+export const SAIYAN_FORMS = [
+  {
+    id: 'ssj1',
+    upgradeId: 'skill_ssj1',
+    shortName: 'SSJ 1',
+    name: 'Super Saiyan 1',
+    banner: 'SUPER SAIYAN 1!',
+    kiCost: 40,
+    bossDamageMult: 1.5,
+    attackSpeedMult: 1.16,
+    pierceBonus: 1,
+    auraColor: '#FFD33D',
+    lightningColor: '#FFF59D',
+    powerBonus: 15000,
+    idleSprite: 'assets/characters/goku/ssj1/idle.png',
+    punchSprite: 'assets/characters/goku/ssj1/punch.png',
+    hasLightning: true,
+  },
+  {
+    id: 'ssj2',
+    upgradeId: 'skill_ssj2',
+    shortName: 'SSJ 2',
+    name: 'Super Saiyan 2',
+    banner: 'SUPER SAIYAN 2!',
+    kiCost: 45,
+    bossDamageMult: 1.85,
+    attackSpeedMult: 1.24,
+    pierceBonus: 2,
+    auraColor: '#FFE854',
+    lightningColor: '#35D7FF',
+    powerBonus: 35000,
+    idleSprite: 'assets/characters/goku/ssj2/idle.png',
+    punchSprite: 'assets/characters/goku/ssj2/punch.png',
+    hasLightning: true,
+  },
+  {
+    id: 'ssj3',
+    upgradeId: 'skill_ssj3',
+    shortName: 'SSJ 3',
+    name: 'Super Saiyan 3',
+    banner: 'SUPER SAIYAN 3!',
+    kiCost: 50,
+    bossDamageMult: 2.25,
+    attackSpeedMult: 1.30,
+    pierceBonus: 2,
+    auraColor: '#FFAE00',
+    lightningColor: '#FFE066',
+    powerBonus: 70000,
+    idleSprite: 'assets/characters/goku/ssj3/idle.png',
+    punchSprite: 'assets/characters/goku/ssj3/punch.png',
+    hasLightning: true,
+  },
+  {
+    id: 'ssj4',
+    upgradeId: 'skill_ssj4',
+    shortName: 'SSJ 4',
+    name: 'Super Saiyan 4',
+    banner: 'SUPER SAIYAN 4!',
+    kiCost: 55,
+    bossDamageMult: 2.70,
+    attackSpeedMult: 1.36,
+    pierceBonus: 3,
+    auraColor: '#FF4967',
+    lightningColor: '#FFD33D',
+    powerBonus: 120000,
+    idleSprite: 'assets/characters/goku/ssj4/idle.png',
+    punchSprite: 'assets/characters/goku/ssj4/punch.png',
+    hasLightning: true,
+  },
+  {
+    id: 'ssg',
+    upgradeId: 'skill_ssg',
+    shortName: 'SSG RED',
+    name: 'Super Saiyan God (Red)',
+    banner: 'SUPER SAIYAN GOD!',
+    kiCost: 60,
+    bossDamageMult: 3.20,
+    attackSpeedMult: 1.42,
+    pierceBonus: 3,
+    auraColor: '#FF2A54',
+    lightningColor: '#FF9E44',
+    powerBonus: 200000,
+    idleSprite: 'assets/characters/goku/ssg/idle.png',
+    punchSprite: 'assets/characters/goku/ssg/punch.png',
+    hasLightning: false,
+  },
+  {
+    id: 'ssb',
+    upgradeId: 'skill_ssb',
+    shortName: 'SSB BLUE',
+    name: 'Super Saiyan Blue',
+    banner: 'SUPER SAIYAN BLUE!',
+    kiCost: 65,
+    bossDamageMult: 3.80,
+    attackSpeedMult: 1.48,
+    pierceBonus: 4,
+    auraColor: '#35D7FF',
+    lightningColor: '#A5F3FC',
+    powerBonus: 320000,
+    idleSprite: 'assets/characters/goku/ssb/idle.png',
+    punchSprite: 'assets/characters/goku/ssb/punch.png',
+    hasLightning: true,
+  },
+  {
+    id: 'ui',
+    upgradeId: 'skill_ui',
+    shortName: 'ULTRA INSTINCT',
+    name: 'Ultra Instinct (Bản Năng Vô Cực)',
+    banner: 'ULTRA INSTINCT!',
+    kiCost: 75,
+    bossDamageMult: 4.60,
+    attackSpeedMult: 1.56,
+    pierceBonus: 6,
+    auraColor: '#E2F1FF',
+    lightningColor: '#35D7FF',
+    powerBonus: 550000,
+    idleSprite: 'assets/characters/goku/ui/idle.png',
+    punchSprite: 'assets/characters/goku/ui/punch.png',
+    hasLightning: true,
+  },
+];
+
+export function getFormById(id) {
+  return SAIYAN_FORMS.find((f) => f.id === id) || null;
+}
+
+export function getUnlockedForms(upgrades) {
+  return SAIYAN_FORMS.filter((f) => (upgrades[f.upgradeId] || 0) > 0);
+}
+
+export function getHighestUnlockedForm(upgrades) {
+  const list = getUnlockedForms(upgrades);
+  return list.length > 0 ? list[list.length - 1] : null;
+}
