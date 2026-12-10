@@ -331,6 +331,34 @@ function openSettings(fromScreen) {
   showOverlay('settings');
 }
 
+// ==================== UNIVERSAL VIEWPORT & AUTO-LANDSCAPE (ZALO / IOS / ANDROID / PC) ====================
+function syncViewportLayout() {
+  const vv = window.visualViewport;
+  const vw = Math.floor(vv ? vv.width : window.innerWidth);
+  const vh = Math.floor(vv ? vv.height : window.innerHeight);
+
+  document.documentElement.style.setProperty('--vvw', `${vw}px`);
+  document.documentElement.style.setProperty('--vvh', `${vh}px`);
+
+  const isTouch = window.matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
+  const isPortrait = vh > vw;
+
+  // Nếu đang mở trên điện thoại ở chế độ dọc (vd: trong Zalo / Messenger / khóa xoay) -> tự xoay ngang 90 độ bằng CSS!
+  const forceLandscape = isTouch && isPortrait && vw <= 920;
+  document.body.classList.toggle('force-landscape', forceLandscape);
+
+  // Chiều cao thực tế của khung game sau khi xoay (nếu force-landscape thì chiều cao game = vw)
+  const effectiveHeight = forceLandscape ? vw : vh;
+  document.body.classList.toggle('mobile-compact', effectiveHeight <= 540);
+}
+
+window.addEventListener('resize', syncViewportLayout);
+window.addEventListener('orientationchange', () => setTimeout(syncViewportLayout, 120));
+if (window.visualViewport) {
+  window.visualViewport.addEventListener('resize', syncViewportLayout);
+}
+syncViewportLayout();
+
 // ==================== GAME FLOW ====================
 async function enterMobileLandscapeFullscreen() {
   const isTouchDevice =
@@ -346,6 +374,7 @@ async function enterMobileLandscapeFullscreen() {
       await screen.orientation.lock('landscape');
     }
   } catch {}
+  setTimeout(syncViewportLayout, 150);
 }
 
 function launchStage(stageNum) {
