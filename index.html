@@ -14,8 +14,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=Chakra+Petch:ital,wght@0,600;0,700;1,700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles/design-system.css?v=10" />
-  <link rel="stylesheet" href="styles.css?v=10" />
+  <link rel="stylesheet" href="styles/design-system.css?v=11" />
+  <link rel="stylesheet" href="styles.css?v=11" />
 </head>
 <body>
   <div id="game-shell">
@@ -32,7 +32,24 @@
         <div class="menu-left">
           <div class="menu-eyebrow">
             <span class="eyebrow-bar"></span>
-            <span>2D Anime Action • PC Edition</span>
+            <span>3D Anime Action • PC &amp; Mobile Edition</span>
+          </div>
+
+          <div class="player-profile-strip">
+            <div class="profile-lv-badge">LV.<span id="menu-player-lv">1</span></div>
+            <div class="profile-exp-wrap">
+              <div class="profile-exp-meta">
+                <span>Son Goku • <strong id="menu-active-form">Base</strong></span>
+                <span id="menu-exp-text">0 / 100 EXP</span>
+              </div>
+              <div class="profile-exp-track">
+                <div id="menu-exp-fill" class="profile-exp-fill" style="width: 0%"></div>
+              </div>
+            </div>
+            <div class="gold-counter">
+              <span class="gold-svg" data-icon="gold"></span>
+              <span id="menu-gold-val" class="gold-val">0</span>
+            </div>
           </div>
 
           <h1 class="game-title">
@@ -57,13 +74,18 @@
               <span id="continue-stage-label" class="stage-tag"></span>
             </button>
 
-            <div class="menu-sub-row">
+            <div class="menu-sub-row three-col">
               <button id="btn-menu-upgrade" class="saiyan-btn btn-ghost">
-                <span class="btn-glyph" data-icon="power"></span>
-                <span>Nâng cấp &amp; Nhân vật</span>
+                <img src="assets/ui/icons/swords-power.svg" alt="" class="menu-svg-ic" />
+                <span>Nâng cấp</span>
+              </button>
+              <button id="btn-menu-quests" class="saiyan-btn btn-ghost">
+                <img src="assets/ui/icons/scroll-unfurled.svg" alt="" class="menu-svg-ic" />
+                <span>Nhiệm vụ</span>
+                <span id="quest-notif-dot" class="notif-dot hidden"></span>
               </button>
               <button id="btn-menu-settings" class="saiyan-btn btn-ghost">
-                <span class="btn-glyph" data-icon="settings"></span>
+                <img src="assets/ui/icons/cog.svg" alt="" class="menu-svg-ic" />
                 <span>Cài đặt</span>
               </button>
             </div>
@@ -92,6 +114,7 @@
     <!-- ==================== 2. GAMEPLAY SCREEN ==================== -->
     <section id="screen-game" class="screen">
       <canvas id="game-canvas" width="1280" height="720"></canvas>
+      <canvas id="game-canvas-3d" width="1280" height="720"></canvas>
 
       <!-- Vùng cảm ứng 2 bên cho Điện thoại & Máy tính bảng (nằm dưới HUD nút bấm) -->
       <div id="touch-zone-left" class="touch-zone touch-left" aria-label="Chạm để đấm trái">
@@ -334,6 +357,16 @@
                 <span id="opt-sfx-val" class="slider-val">75%</span>
               </div>
             </div>
+            <div class="setting-row">
+              <div class="setting-info">
+                <label for="opt-mute">Tắt toàn bộ âm thanh (Mute All)</label>
+                <small>Tắt nhanh cả nhạc nền và hiệu ứng WAV</small>
+              </div>
+              <label class="saiyan-toggle">
+                <input type="checkbox" id="opt-mute" />
+                <span class="toggle-track"></span>
+              </label>
+            </div>
           </div>
 
           <!-- Group 2: Controls -->
@@ -362,6 +395,27 @@
               </div>
               <label class="saiyan-toggle">
                 <input type="checkbox" id="opt-shake" checked />
+                <span class="toggle-track"></span>
+              </label>
+            </div>
+            <div class="setting-row">
+              <div class="setting-info">
+                <label for="opt-vfx">Chất lượng hiệu ứng (VFX Quality)</label>
+                <small>Giảm nếu chơi trên điện thoại cấu hình thấp</small>
+              </div>
+              <select id="opt-vfx" class="saiyan-select">
+                <option value="high">Cao (Đầy đủ 3D + HD VFX)</option>
+                <option value="medium">Trung bình</option>
+                <option value="low">Thấp (Tiết kiệm pin)</option>
+              </select>
+            </div>
+            <div class="setting-row">
+              <div class="setting-info">
+                <label for="opt-reduce-motion">Giảm chuyển động (Reduce Motion)</label>
+                <small>Tắt rung màn hình &amp; zoom-punch</small>
+              </div>
+              <label class="saiyan-toggle">
+                <input type="checkbox" id="opt-reduce-motion" />
                 <span class="toggle-track"></span>
               </label>
             </div>
@@ -450,6 +504,33 @@
         </div>
       </div>
     </section>
+    <!-- ==================== 7B. QUESTS & REWARDS MODAL ==================== -->
+    <section id="screen-quests" class="screen modal-screen">
+      <div class="angular-panel quests-panel">
+        <div class="armory-header">
+          <div class="armory-title-group">
+            <span class="armory-kicker">MISSION CONTROL • NHIỆM VỤ &amp; THÀNH TỰU</span>
+            <h2>Nhiệm vụ Chiến Binh</h2>
+          </div>
+          <div class="armory-header-right">
+            <div class="gold-counter large">
+              <span class="gold-svg" data-icon="gold"></span>
+              <span id="quest-gold-display" class="gold-val">0</span>
+            </div>
+            <button id="btn-quests-close" class="saiyan-btn btn-secondary btn-sm">Quay lại</button>
+          </div>
+        </div>
+
+        <div class="quest-tabs" id="quest-tabs">
+          <button class="nav-tab active" data-qtab="daily">Hằng ngày</button>
+          <button class="nav-tab" data-qtab="main">Nhiệm vụ chính</button>
+          <button class="nav-tab" data-qtab="achievement">Thành tựu</button>
+        </div>
+
+        <div id="quest-list" class="upgrade-cards-grid"></div>
+      </div>
+    </section>
+
     <!-- ==================== 8. SAIYAN POWER AWAKENING (LEVEL UP CINEMATIC) ==================== -->
     <div id="levelup-cinematic" class="levelup-overlay hidden" title="Chạm để bỏ qua">
       <div class="levelup-card angular-panel">
@@ -468,6 +549,6 @@
     </div>
   </div>
 
-  <script type="module" src="src/main.js?v=10"></script>
+  <script type="module" src="src/main.js?v=11"></script>
 </body>
 </html>

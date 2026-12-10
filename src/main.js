@@ -9,6 +9,7 @@ import { GameEngine } from './engine/gameEngine.js';
 import { UPGRADE_GROUPS, getUpgradeCost } from './data/upgrades.js';
 import { CHARACTERS } from './data/characters.js';
 import { SAIYAN_FORMS, getHighestUnlockedForm, getFormById } from './data/forms.js';
+import { QUESTS, getExpForNextLevel } from './data/quests.js';
 import { ICONS, UPGRADE_ICON_MAP } from './ui/icons.js';
 
 const saveManager = new SaveManager();
@@ -20,6 +21,7 @@ const screens = {
   game: document.getElementById('screen-game'),
   stageClear: document.getElementById('screen-stage-clear'),
   upgrade: document.getElementById('screen-upgrade'),
+  quests: document.getElementById('screen-quests'),
   settings: document.getElementById('screen-settings'),
   gameOver: document.getElementById('screen-gameover'),
   pause: document.getElementById('screen-pause'),
@@ -28,6 +30,7 @@ const screens = {
 let engine = null;
 let returnScreenFromModal = 'menu';
 let activeUpgradeTab = 'vitality';
+let activeQuestTab = 'daily';
 let pendingNextStage = 1;
 let resetConfirmArmed = false;
 let levelUpTimer = null;
@@ -150,15 +153,116 @@ function hideOverlay(name) {
   screens[name].classList.remove('active');
 }
 
+function hasClaimableQuest() {
+  const d = saveManager.data;
+  return QUESTS.some((q) => !d.claimedQuests?.[q.id] && (d[q.metric] || 0) >= q.target);
+}
+
 function refreshMainMenu() {
+  const d = saveManager.data;
   const btnContinue = document.getElementById('btn-continue');
   const lbl = document.getElementById('continue-stage-label');
   if (saveManager.hasSaveData()) {
     btnContinue.classList.remove('hidden');
-    lbl.textContent = `Ải ${saveManager.data.currentStage}`;
+    lbl.textContent = `Ải ${d.currentStage}`;
   } else {
     btnContinue.classList.add('hidden');
   }
+
+  // Update Player Level / EXP / Gold strip
+  const lv = d.playerLevel || 1;
+  const exp = d.playerExp || 0;
+  const need = getExpForNextLevel(lv);
+  const lvEl = document.getElementById('menu-player-lv');
+  const expTxt = document.getElementById('menu-exp-text');
+  const expFill = document.getElementById('menu-exp-fill');
+  const goldEl = document.getElementById('menu-gold-val');
+  const formEl = document.getElementById('menu-active-form');
+  const notifDot = document.getElementById('quest-notif-dot');
+
+  if (lvEl) lvEl.textContent = lv;
+  if (expTxt) expTxt.textContent = `${exp} / ${need} EXP`;
+  if (expFill) expFill.style.width = `${Math.min(100, (exp / need) * 100)}%`;
+  if (goldEl) goldEl.textContent = d.gold;
+  const hiForm = getHighestUnlockedForm(d.upgrades);
+  if (formEl) formEl.textContent = hiForm ? hiForm.shortName : 'Base';
+  if (notifDot) notifDot.classList.toggle('hidden', !hasClaimableQuest());
+}
+
+// ==================== QUEST SYSTEM UI ====================
+function openQuests() {
+  renderQuestsUI();
+  showOverlay('quests');
+}
+
+function renderQuestsUI() {
+  const d = saveManager.data;
+  document.getElementById('quest-gold-display').textContent = d.gold;
+  document.querySelectorAll('#quest-tabs .nav-tab').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.qtab === activeQuestTab);
+  });
+
+  const listEl = document.getElementById('quest-list');
+  const filtered = QUESTS.filter((q) => q.category === activeQuestTab);
+
+  listEl.innerHTML = filtered
+    .map((q) => {
+      const val = Math.min(q.target, d[q.metric] || 0);
+      const done = val >= q.target;
+      const claimed = Boolean(d.claimedQuests?.[q.id]);
+      const pct = Math.min(100, Math.round((val / q.target) * 100));
+
+      return `
+        <div class="upgrade-card" style="border-left-color: ${claimed ? '#22c55e' : done ? '#FFD33D' : '#35D7FF'}">
+          <div class="up-icon-box"><img src="${q.icon}" alt="" class="quest-icon-img" /></div>
+          <div class="up-info">
+            <div class="up-title-row">
+              <span class="up-title">${q.name}</span>
+              <span class="up-status-badge ${claimed ? 'maxed' : done ? '' : 'locked'}">
+                ${claimed ? 'Đã nhận' : done ? 'Hoàn thành!' : `${val} / ${q.target}`}
+              </span>
+            </div>
+            <p class="up-desc">${q.desc}</p>
+            <div class="up-meta-row">
+              <div class="quest-progress-bar"><div class="quest-progress-fill" style="width:${pct}%"></div></div>
+              <span class="up-next-effect">+${q.rewardGold} Vàng • +${q.rewardExp} EXP</span>
+            </div>
+          </div>
+          <div class="up-action-col">
+            <button class="saiyan-btn ${done && !claimed ? 'btn-primary' : 'btn-ghost'} btn-sm" data-claim-quest="${q.id}" ${done && !claimed ? '' : 'disabled'}>
+              ${claimed ? 'Đã nhận' : done ? 'NHẬN THƯỞNG' : 'Đang làm'}
+            </button>
+          </div>
+        </div>
+      `;
+    })
+    .join('');
+
+  listEl.querySelectorAll('[data-claim-quest]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const qid = btn.dataset.claimQuest;
+      const q = QUESTS.find((x) => x.id === qid);
+      if (!q || d.claimedQuests?.[qid]) return;
+      if ((d[q.metric] || 0) < q.target) return;
+
+      d.claimedQuests = d.claimedQuests || {};
+      d.claimedQuests[qid] = true;
+      d.gold += q.rewardGold;
+      d.playerExp = (d.playerExp || 0) + q.rewardExp;
+      d.playerLevel = d.playerLevel || 1;
+      let need = getExpForNextLevel(d.playerLevel);
+      while (d.playerExp >= need) {
+        d.playerExp -= need;
+        d.playerLevel += 1;
+        need = getExpForNextLevel(d.playerLevel);
+      }
+      saveManager.save();
+      audio.playCoinWin();
+      showToast(`Nhận thưởng: +${q.rewardGold} Vàng & +${q.rewardExp} EXP!`, 'gold');
+      renderQuestsUI();
+      refreshMainMenu();
+    });
+  });
 }
 
 // ==================== HUD UPDATES ====================
@@ -468,6 +572,12 @@ function openSettings(fromScreen) {
   document.getElementById('opt-sfx-val').textContent = `${sfxEl.value}%`;
   document.getElementById('opt-controls').value = s.controlScheme || 'both';
   document.getElementById('opt-shake').checked = s.screenShake !== false;
+  const muteEl = document.getElementById('opt-mute');
+  if (muteEl) muteEl.checked = Boolean(s.muteAll);
+  const vfxEl = document.getElementById('opt-vfx');
+  if (vfxEl) vfxEl.value = s.vfxQuality || 'high';
+  const rmEl = document.getElementById('opt-reduce-motion');
+  if (rmEl) rmEl.checked = Boolean(s.reduceMotion);
   showOverlay('settings');
 }
 
@@ -528,7 +638,8 @@ async function init() {
   await assets.loadAll();
 
   const canvas = document.getElementById('game-canvas');
-  engine = new GameEngine(canvas, assets, saveManager, audio, {
+  const canvas3D = document.getElementById('game-canvas-3d');
+  engine = new GameEngine(canvas, canvas3D, assets, saveManager, audio, {
     onHudUpdate: updateHud,
     onBossUpdate: updateBossHud,
     onSkillUpdate: updateSkillsHud,
@@ -581,6 +692,25 @@ async function init() {
   document.getElementById('btn-menu-upgrade').addEventListener('click', () => {
     audio.playClick();
     openUpgrade('menu');
+  });
+
+  document.getElementById('btn-menu-quests')?.addEventListener('click', () => {
+    audio.playClick();
+    openQuests();
+  });
+
+  document.getElementById('btn-quests-close')?.addEventListener('click', () => {
+    audio.playClick();
+    hideOverlay('quests');
+    refreshMainMenu();
+  });
+
+  document.querySelectorAll('#quest-tabs .nav-tab').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      audio.playClick();
+      activeQuestTab = btn.dataset.qtab;
+      renderQuestsUI();
+    });
   });
 
   document.getElementById('btn-menu-settings').addEventListener('click', () => {
@@ -693,6 +823,24 @@ async function init() {
 
   document.getElementById('opt-shake').addEventListener('change', (e) => {
     saveManager.data.settings.screenShake = e.target.checked;
+    saveManager.save();
+  });
+
+  document.getElementById('opt-mute')?.addEventListener('change', (e) => {
+    saveManager.data.settings.muteAll = e.target.checked;
+    audio.setMuted(e.target.checked);
+    saveManager.save();
+  });
+
+  document.getElementById('opt-vfx')?.addEventListener('change', (e) => {
+    saveManager.data.settings.vfxQuality = e.target.value;
+    saveManager.save();
+    showToast(`Chất lượng VFX: ${e.target.value.toUpperCase()}`, 'cyan');
+  });
+
+  document.getElementById('opt-reduce-motion')?.addEventListener('change', (e) => {
+    saveManager.data.settings.reduceMotion = e.target.checked;
+    if (e.target.checked) saveManager.data.settings.screenShake = false;
     saveManager.save();
   });
 

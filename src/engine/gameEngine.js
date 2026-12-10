@@ -12,9 +12,10 @@ import { ENEMY_TYPES, BOSSES, getStageConfig } from '../data/stages.js';
 import { SAIYAN_FORMS, getUnlockedForms } from '../data/forms.js';
 import { CharacterAnimationController } from './animationController.js';
 import { VFXEngine } from './vfxEngine.js';
+import { Renderer3D } from './renderer3D.js';
 
 export class GameEngine {
-  constructor(canvas, assets, saveManager, audio, callbacks) {
+  constructor(canvas, canvas3D, assets, saveManager, audio, callbacks) {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
     this.assets = assets;
@@ -24,6 +25,7 @@ export class GameEngine {
 
     this.anim = new CharacterAnimationController(assets);
     this.vfx = new VFXEngine(assets);
+    this.renderer3D = new Renderer3D(canvas3D);
 
     // Logical virtual resolution (16:9 crisp anime canvas)
     this.W = 1280;
@@ -90,6 +92,7 @@ export class GameEngine {
 
   async init() {
     await this.anim.loadCharacter(this.saveManager.data.selectedCharacter || 'goku');
+    await this.renderer3D.init();
   }
 
   getPlayerStats() {
@@ -150,6 +153,7 @@ export class GameEngine {
     this.ssjSplashTimer = 0;
     this.boss = null;
     this.vfx.clear();
+    this.renderer3D.clearAll();
     this.anim.setForm('base');
     this.anim.setDirection(1);
     this.anim.playIdle();
@@ -303,6 +307,7 @@ export class GameEngine {
       p.ki = Math.max(0, p.ki - nextForm.kiCost);
       p.cooldowns.ssj1 = 3.5; // Hồi ngắn để có thể lên tiếp SSJ2/SSJ3/Red/Blue/UI khi đủ Ki!
       p.activeForm = nextForm; // GIỮ VĨNH VIỄN ĐẾN CUỐI TRẬN!
+      this.saveManager.data.transformsDone = (this.saveManager.data.transformsDone || 0) + 1;
       this.ssjSplashTimer = 0.55;
       this.whiteFlash = 0.65;
       this.cameraZoom = 1.09;
@@ -340,6 +345,7 @@ export class GameEngine {
       const lv = up.skill_atomic || 0;
       const cd = Math.max(4.5, skill.cooldown - lv * 0.7);
       p.cooldowns.atomic = cd;
+      this.saveManager.data.atomicCasts = (this.saveManager.data.atomicCasts || 0) + 1;
       this.atomicFx = {
         timer: 0,
         duration: skill.duration,
@@ -387,6 +393,9 @@ export class GameEngine {
       this._update(dt);
     }
     this._render();
+    if (this.renderer3D.ready) {
+      this.renderer3D.syncAndRender(this, this.paused ? 0 : dt);
+    }
     this.rafId = requestAnimationFrame((t) => this._loop(t));
   }
 
@@ -611,6 +620,7 @@ export class GameEngine {
 
   _killEnemy(enemy, fxColor = '#ffb300') {
     enemy.alive = false;
+    this.renderer3D.spawnEnemyKnockback(enemy);
     const p = this.player;
     this._addCombo(1);
 
@@ -619,6 +629,7 @@ export class GameEngine {
     this.stageGoldEarned += goldGain;
     this.saveManager.data.gold += goldGain;
     this.saveManager.data.totalKills += 1;
+    this._grantExp(8);
 
     p.ki = Math.min(p.maxKi, p.ki + p.stats.kiPerKill);
 
@@ -627,6 +638,18 @@ export class GameEngine {
     this.vfx.spawn('explosion_hd', enemy.x, enemy.y - 105, { size: 250, layer: 'front' });
     this._spawnBurst(enemy.x, enemy.y - 95, fxColor, 14);
     this._spawnPopup(enemy.x, enemy.y - 155, `+${goldGain}G`, '#ffd700', 22);
+  }
+
+  _grantExp(amount) {
+    const d = this.saveManager.data;
+    d.playerExp = (d.playerExp || 0) + amount;
+    d.playerLevel = d.playerLevel || 1;
+    let need = 100 + (d.playerLevel - 1) * 75;
+    while (d.playerExp >= need) {
+      d.playerExp -= need;
+      d.playerLevel += 1;
+      need = 100 + (d.playerLevel - 1) * 75;
+    }
   }
 
   _addCombo(amount) {
@@ -838,6 +861,8 @@ export class GameEngine {
       this._spawnBurst(b.x, b.y - 100, '#e040fb', 50);
       this._spawnPopup(b.x, b.y - 160, 'BOSS DEFEATED!', '#ffd700', 36);
       this.saveManager.data.bossDefeated = true;
+      this.saveManager.data.bossDefeatedCount = (this.saveManager.data.bossDefeatedCount || 0) + 1;
+      this._grantExp(120);
       // Mở khóa Super Saiyan 1 tự động sau khi hạ Boss ải 10!
       if ((this.saveManager.data.upgrades.skill_ssj1 || 0) === 0) {
         this.saveManager.data.upgrades.skill_ssj1 = 1;
@@ -859,6 +884,7 @@ export class GameEngine {
     const bonus = this.stageConfig.rewardGold;
     this.stageGoldEarned += bonus;
     this.saveManager.data.gold += bonus;
+    this._grantExp(this.stageConfig.isBoss ? 140 : 45);
 
     if (this.stageNum + 1 > this.saveManager.data.highestStage) {
       this.saveManager.data.highestStage = this.stageNum + 1;
@@ -999,12 +1025,14 @@ export class GameEngine {
     // 3. Edge Telegraphs (báo hiệu quái xuất hiện)
     this._renderTelegraphs(ctx);
 
-    // 4. Enemies & Boss + Back VFX Layer
+    // 4. Enemies & Boss + Back VFX Layer (chỉ vẽ sprite 2D nếu Three.js 3D không khả dụng)
     this.vfx.renderLayer(ctx, 'back');
-    this._renderEnemies(ctx);
-    if (this.boss) this._renderBoss(ctx);
+    if (!this.renderer3D.ready) {
+      this._renderEnemies(ctx);
+      if (this.boss) this._renderBoss(ctx);
+    }
 
-    // 5. Player (Goku ALWAYS fixed at center)
+    // 5. Player (Goku 3D vẽ trên WebGL layer; vẽ aura HD & dự phòng 2D ở đây)
     if (this.player) this._renderPlayer(ctx);
 
     // 6. Front HD VFX Layer + Slash arcs + Atomic Explosion VFX
@@ -1182,9 +1210,10 @@ export class GameEngine {
       this.vfx.drawLoop(ctx, 'notification_pulse', p.x, p.y - 150, 260, 260, { alpha: 0.42 });
     }
 
-    // 3. Render Goku qua CharacterAnimationController — luôn cố định tại centerX, chân neo chặt groundY
-    // Chiếm ~45% chiều cao vùng chiến đấu (315px / 720px)
-    this.anim.render(ctx, p.x, p.y, 315);
+    // 3. Nếu Three.js 3D chưa sẵn sàng thì dùng fallback 2D; khi 3D hoạt động thì Goku 3D vẽ trực tiếp trên WebGL!
+    if (!this.renderer3D.ready) {
+      this.anim.render(ctx, p.x, p.y, 315);
+    }
 
     ctx.restore();
   }

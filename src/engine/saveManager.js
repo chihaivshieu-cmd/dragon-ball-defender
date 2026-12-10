@@ -13,7 +13,13 @@ export function getDefaultSave() {
     selectedCharacter: 'goku',
     totalKills: 0,
     bestCombo: 0,
+    atomicCasts: 0,
+    transformsDone: 0,
     bossDefeated: false,
+    bossDefeatedCount: 0,
+    playerLevel: 1,
+    playerExp: 0,
+    claimedQuests: {},
     upgrades: {
       max_hearts: 0,
       ki_regen: 0,
@@ -35,7 +41,11 @@ export function getDefaultSave() {
     settings: {
       musicVolume: 0.5,
       sfxVolume: 0.75,
+      muteAll: false,
       controlScheme: 'both', // 'both' | 'wasd' | 'arrows'
+      screenShake: true,
+      vfxQuality: 'high', // 'high' | 'medium' | 'low'
+      reduceMotion: false,
     },
   };
 }
@@ -66,6 +76,7 @@ export class SaveManager {
       return {
         ...def,
         ...parsed,
+        claimedQuests: { ...(parsed.claimedQuests || {}) },
         upgrades: { ...def.upgrades, ...(parsed.upgrades || {}) },
         settings: { ...def.settings, ...(parsed.settings || {}) },
       };
