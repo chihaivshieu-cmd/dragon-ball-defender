@@ -1,0 +1,86 @@
+/**
+ * SaveManager — Tự động lưu/tải tiến trình người chơi bằng localStorage
+ * Có kiểm tra toàn vẹn dữ liệu để không bao giờ gây lỗi khi khởi động.
+ */
+const SAVE_KEY = 'db_two_side_defender_save_v1';
+
+export function getDefaultSave() {
+  return {
+    version: 1,
+    gold: 0,
+    highestStage: 1,
+    currentStage: 1,
+    selectedCharacter: 'goku',
+    totalKills: 0,
+    bestCombo: 0,
+    bossDefeated: false,
+    upgrades: {
+      max_hearts: 0,
+      ki_regen: 0,
+      invuln_time: 0,
+      boss_damage: 0,
+      attack_speed: 0,
+      attack_range: 0,
+      pierce_punch: 0,
+      skill_atomic: 0,    // đã mở mặc định (cấp 1 = 0 upgrade)
+      skill_kaioken: 0,   // 0 = chưa mở khóa, >=1 = đã mở
+      skill_ssj1: 0,      // 0 = chưa mở khóa, >=1 = đã mở
+    },
+    settings: {
+      musicVolume: 0.5,
+      sfxVolume: 0.75,
+      controlScheme: 'both', // 'both' | 'wasd' | 'arrows'
+    },
+  };
+}
+
+export class SaveManager {
+  constructor() {
+    this.data = this.load();
+  }
+
+  hasSaveData() {
+    try {
+      const raw = localStorage.getItem(SAVE_KEY);
+      if (!raw) return false;
+      const parsed = JSON.parse(raw);
+      return Boolean(parsed && (parsed.highestStage > 1 || parsed.gold > 0 || parsed.totalKills > 0));
+    } catch {
+      return false;
+    }
+  }
+
+  load() {
+    const def = getDefaultSave();
+    try {
+      const raw = localStorage.getItem(SAVE_KEY);
+      if (!raw) return def;
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object') return def;
+      return {
+        ...def,
+        ...parsed,
+        upgrades: { ...def.upgrades, ...(parsed.upgrades || {}) },
+        settings: { ...def.settings, ...(parsed.settings || {}) },
+      };
+    } catch {
+      return def;
+    }
+  }
+
+  save() {
+    try {
+      localStorage.setItem(SAVE_KEY, JSON.stringify(this.data));
+    } catch (err) {
+      console.warn('Không thể lưu dữ liệu:', err);
+    }
+  }
+
+  reset() {
+    this.data = getDefaultSave();
+    try {
+      localStorage.removeItem(SAVE_KEY);
+    } catch {}
+    return this.data;
+  }
+}

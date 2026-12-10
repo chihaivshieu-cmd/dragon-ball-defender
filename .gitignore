@@ -1,0 +1,18 @@
+# Bỏ qua các gói nén nặng và thư mục giải nén thô để bản web/mobile tải siêu nhanh
+*.zip
+*.rar
+*.7z
+assets/extracted/
+
+# Bỏ qua các ảnh gốc trùng lặp ở thư mục root (game đã dùng bản tối ưu trong assets/)
+/*_2048.png
+/gukucap1.jpg
+/gukutocden.jpg
+/linh.jpg
+/tuthechiendaau.jpg
+
+# Hệ thống & IDE
+.DS_Store
+Thumbs.db
+__pycache__/
+*.pyc

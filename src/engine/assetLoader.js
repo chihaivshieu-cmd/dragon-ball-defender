@@ -1,0 +1,61 @@
+/**
+ * AssetLoader — Tải trước toàn bộ Sprite nhân vật, Background & 12 bộ HD VFX Sprite Sheets
+ */
+import { VFX_CATALOG } from './vfxEngine.js';
+
+export class AssetLoader {
+  constructor() {
+    this.images = {};
+    this.byPath = {};
+  }
+
+  async loadAll() {
+    const manifest = {
+      bg_namek: 'assets/backgrounds/namek_stage.jpg',
+      goku_base_idle: 'assets/characters/goku/base/idle.png',
+      goku_base_punch: 'assets/characters/goku/base/punch.png',
+      goku_ssj1_idle: 'assets/characters/goku/ssj1/idle.png',
+      goku_ssj1_punch: 'assets/characters/goku/ssj1/punch.png',
+      goku_ssj1_splash: 'assets/characters/goku/ssj1/splash.jpg',
+      enemy_frieza_soldier: 'assets/enemies/frieza_soldier/idle.png',
+      enemy_frieza_elite: 'assets/enemies/frieza_elite/idle.png',
+      enemy_saibaman: 'assets/enemies/saibaman/idle.png',
+      boss_frieza: 'assets/bosses/frieza/frieza.png',
+      skill_atomic: 'assets/skills/atomic_icon.png',
+    };
+
+    // Add all HD VFX sprite sheets
+    for (const [k, v] of Object.entries(VFX_CATALOG)) {
+      manifest[`vfx_${k}`] = v.path;
+    }
+
+    const entries = Object.entries(manifest);
+    await Promise.all(
+      entries.map(
+        ([key, src]) =>
+          new Promise((resolve) => {
+            const img = new Image();
+            img.onload = () => {
+              this.images[key] = img;
+              this.byPath[src] = img;
+              resolve();
+            };
+            img.onerror = () => {
+              console.warn('Không tải được ảnh:', src);
+              resolve();
+            };
+            img.src = src;
+          })
+      )
+    );
+    return this.images;
+  }
+
+  get(key) {
+    return this.images[key] || null;
+  }
+
+  getByPath(path) {
+    return this.byPath[path] || null;
+  }
+}

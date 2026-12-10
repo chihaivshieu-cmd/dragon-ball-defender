@@ -1,0 +1,453 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#080E1B" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="DB Defender" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" type="image/png" href="assets/skills/atomic_icon.png" />
+  <link rel="apple-touch-icon" href="assets/skills/atomic_icon.png" />
+  <title>DRAGON BALL: TWO-SIDE DEFENDER</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=Chakra+Petch:ital,wght@0,600;0,700;1,700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles/design-system.css" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="game-shell">
+    <!-- Global Toast Stack -->
+    <div id="toast-stack" class="toast-stack"></div>
+
+    <!-- ==================== 1. MAIN MENU ==================== -->
+    <section id="screen-menu" class="screen active">
+      <div class="menu-bg"></div>
+      <div class="menu-vignette"></div>
+      <div class="menu-scanlines"></div>
+
+      <div class="menu-container">
+        <div class="menu-left">
+          <div class="menu-eyebrow">
+            <span class="eyebrow-bar"></span>
+            <span>2D Anime Action • PC Edition</span>
+          </div>
+
+          <h1 class="game-title">
+            <span class="title-main">DRAGON BALL</span>
+            <span class="title-sub">TWO-SIDE DEFENDER</span>
+          </h1>
+
+          <p class="menu-lead">
+            Đứng vững tại trung tâm chiến trường, phản xạ chớp nhoáng đánh quái từ hai phía,
+            kích hoạt <strong class="accent-atomic">Chưởng Atomic</strong> và bùng nổ sức mạnh
+            <strong class="accent-gold">Super Saiyan</strong>.
+          </p>
+
+          <div class="menu-actions">
+            <button id="btn-play" class="saiyan-btn btn-primary btn-lg menu-cta-primary">
+              <span class="btn-glyph" data-icon="play"></span>
+              <span>CHƠI NGAY</span>
+            </button>
+
+            <button id="btn-continue" class="saiyan-btn btn-secondary menu-cta-secondary hidden">
+              <span>Tiếp tục hành trình</span>
+              <span id="continue-stage-label" class="stage-tag"></span>
+            </button>
+
+            <div class="menu-sub-row">
+              <button id="btn-menu-upgrade" class="saiyan-btn btn-ghost">
+                <span class="btn-glyph" data-icon="power"></span>
+                <span>Nâng cấp &amp; Nhân vật</span>
+              </button>
+              <button id="btn-menu-settings" class="saiyan-btn btn-ghost">
+                <span class="btn-glyph" data-icon="settings"></span>
+                <span>Cài đặt</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="menu-keybar">
+            <span><kbd>A</kbd> / <kbd>←</kbd> Đấm trái</span>
+            <span><kbd>D</kbd> / <kbd>→</kbd> Đấm phải</span>
+            <span><kbd>1</kbd> Atomic</span>
+            <span><kbd>2</kbd> Kaioken</span>
+            <span><kbd>3</kbd> SSJ 1</span>
+          </div>
+        </div>
+
+        <div class="menu-right">
+          <div class="menu-hero-aura"></div>
+          <img src="assets/characters/goku/base/idle.png" alt="Son Goku" class="menu-hero-sprite" />
+          <div class="menu-hero-caption">
+            <span class="caption-name">Son Goku</span>
+            <span class="caption-sub">Nhân vật khởi đầu • Hỗ trợ mở rộng nhân vật sau</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 2. GAMEPLAY SCREEN ==================== -->
+    <section id="screen-game" class="screen">
+      <canvas id="game-canvas" width="1280" height="720"></canvas>
+
+      <!-- Vùng cảm ứng 2 bên cho Điện thoại & Máy tính bảng (nằm dưới HUD nút bấm) -->
+      <div id="touch-zone-left" class="touch-zone touch-left" aria-label="Chạm để đấm trái">
+        <span class="touch-chevron">◀</span>
+      </div>
+      <div id="touch-zone-right" class="touch-zone touch-right" aria-label="Chạm để đấm phải">
+        <span class="touch-chevron">▶</span>
+      </div>
+
+      <!-- TOP HUD: Trái (Ải/Wave) | Giữa (Combo) | Phải (Vàng, Tim, Pause) -->
+      <div class="hud-top">
+        <div class="hud-stage-block">
+          <div class="stage-accent-line"></div>
+          <div class="stage-text-wrap">
+            <span id="hud-stage" class="hud-stage-num">ẢI 1</span>
+            <span id="hud-wave" class="hud-wave-label">WAVE 1 / 3</span>
+          </div>
+        </div>
+
+        <div class="hud-center-top">
+          <div id="hud-combo" class="hud-combo hidden">
+            <span id="hud-combo-num" class="combo-num">0</span>
+            <span class="combo-label">COMBO</span>
+          </div>
+        </div>
+
+        <div class="hud-right-top">
+          <div class="gold-counter" title="Tổng vàng hiện có">
+            <span class="gold-svg" data-icon="gold"></span>
+            <span id="hud-gold" class="gold-val">0</span>
+          </div>
+          <div id="hud-hearts" class="hearts-row" aria-label="Mạng sống"></div>
+          <button id="btn-pause" class="saiyan-icon-btn" title="Tạm dừng (ESC)">
+            <span data-icon="pause"></span>
+          </button>
+        </div>
+      </div>
+
+      <!-- BOSS HP BAR -->
+      <div id="boss-hud" class="boss-hud hidden">
+        <div class="boss-meta">
+          <span id="boss-name" class="boss-name">FRIEZA — ĐẠI ĐẾ VŨ TRỤ</span>
+          <span id="boss-hp-text" class="boss-hp-pct">100%</span>
+        </div>
+        <div class="boss-track">
+          <div id="boss-bar-fill" class="boss-fill" style="width: 100%"></div>
+          <span class="boss-tick" style="left: 35%"></span>
+          <span class="boss-tick" style="left: 70%"></span>
+        </div>
+      </div>
+
+      <!-- BOTTOM HUD: Trái (Ki) | Giữa (Skill Orbs gọn + Radial Cooldown) | Phải (Phím tắt) -->
+      <div class="hud-bottom">
+        <div class="ki-hud-block">
+          <div class="ki-meta">
+            <span class="ki-title">NĂNG LƯỢNG KI</span>
+            <span id="hud-ki-text" class="ki-num">50 / 100</span>
+          </div>
+          <div class="ki-track">
+            <div id="hud-ki-fill" class="ki-fill" style="width: 50%"></div>
+          </div>
+        </div>
+
+        <div class="skills-dock">
+          <!-- SKILL 1: CHƯỞNG ATOMIC (Khung tròn nổi bật bao bọc hình ảnh Atomic) -->
+          <button id="skill-btn-atomic" class="skill-orb atomic-orb" data-skill="atomic" title="Chưởng Atomic (Phím 1) — Quét sạch quái 2 phía">
+            <div class="orb-ring"></div>
+            <div class="orb-core">
+              <img src="assets/skills/atomic_icon.png" alt="Chưởng Atomic" class="orb-img" />
+              <div class="orb-radial-cd" id="cd-mask-atomic"></div>
+              <span class="orb-cd-num" id="cd-text-atomic"></span>
+            </div>
+            <span class="orb-key">1</span>
+            <span class="orb-ki">35 KI</span>
+            <span class="orb-label">Atomic</span>
+          </button>
+
+          <!-- SKILL 2: KAIOKEN -->
+          <button id="skill-btn-kaioken" class="skill-orb kaioken-orb locked" data-skill="kaioken" title="Kaioken (Phím 2)">
+            <div class="orb-ring"></div>
+            <div class="orb-core">
+              <img src="assets/skills/kaioken_icon.svg" alt="Kaioken" class="orb-img" />
+              <div class="orb-radial-cd" id="cd-mask-kaioken"></div>
+              <span class="orb-cd-num" id="cd-text-kaioken"></span>
+              <span class="orb-lock-overlay" data-icon="lock"></span>
+            </div>
+            <span class="orb-key">2</span>
+            <span class="orb-ki">25 KI</span>
+            <span class="orb-label">Kaioken</span>
+          </button>
+
+          <!-- SKILL 3: SUPER SAIYAN 1 -->
+          <button id="skill-btn-ssj1" class="skill-orb ssj-orb locked" data-skill="ssj1" title="Super Saiyan 1 (Phím 3)">
+            <div class="orb-ring"></div>
+            <div class="orb-core">
+              <img src="assets/characters/goku/ssj1/splash.jpg" alt="Super Saiyan 1" class="orb-img" />
+              <div class="orb-radial-cd" id="cd-mask-ssj1"></div>
+              <span class="orb-cd-num" id="cd-text-ssj1"></span>
+              <span class="orb-lock-overlay" data-icon="lock"></span>
+            </div>
+            <span class="orb-key">3</span>
+            <span class="orb-ki">45 KI</span>
+            <span class="orb-label">SSJ 1</span>
+          </button>
+        </div>
+
+        <div class="hud-key-hints">
+          <span><kbd>A</kbd>/<kbd>←</kbd> Trái</span>
+          <span><kbd>D</kbd>/<kbd>→</kbd> Phải</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 3. STAGE CLEAR (3 Ô LỚN) ==================== -->
+    <section id="screen-stage-clear" class="screen modal-screen">
+      <div class="angular-panel stage-clear-panel">
+        <div class="result-eyebrow victory">HOÀN THÀNH ẢI</div>
+        <h2 id="clear-title" class="result-heading">Chiến thắng Ải 1</h2>
+
+        <div class="result-metrics-row">
+          <div class="metric-item">
+            <span class="metric-label">Vàng kiếm được</span>
+            <strong id="clear-gold-earned" class="metric-val gold">+0</strong>
+          </div>
+          <div class="metric-divider"></div>
+          <div class="metric-item">
+            <span class="metric-label">Tổng vàng hiện có</span>
+            <strong id="clear-total-gold" class="metric-val">0</strong>
+          </div>
+        </div>
+
+        <div id="clear-unlock-banner" class="unlock-banner hidden">
+          Đã mở khóa biến hình Super Saiyan 1 (Phím 3)!
+        </div>
+
+        <div class="clear-three-grid">
+          <button id="btn-next-stage" class="clear-card card-play">
+            <span class="clear-card-kicker">TIẾP TỤC</span>
+            <span class="clear-card-title">Chơi ải kế tiếp</span>
+            <span id="next-stage-desc" class="clear-card-desc">Bước vào Ải 2</span>
+          </button>
+
+          <button id="btn-clear-upgrade" class="clear-card card-upgrade">
+            <span class="clear-card-kicker">SỨC MẠNH</span>
+            <span class="clear-card-title">Nâng cấp</span>
+            <span class="clear-card-desc">Tim, sức mạnh, Atomic &amp; SSJ</span>
+          </button>
+
+          <button id="btn-clear-settings" class="clear-card card-settings">
+            <span class="clear-card-kicker">HỆ THỐNG</span>
+            <span class="clear-card-title">Cài đặt</span>
+            <span class="clear-card-desc">Âm thanh, phím đánh, màn hình</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 4. UPGRADE & CHARACTER ARMORY (3 CỘT) ==================== -->
+    <section id="screen-upgrade" class="screen modal-screen">
+      <div class="angular-panel armory-panel">
+        <div class="armory-header">
+          <div class="armory-title-group">
+            <span class="armory-kicker">SAIYAN ARMORY</span>
+            <h2>Nâng cấp &amp; Nhân vật</h2>
+          </div>
+          <div class="armory-header-right">
+            <div class="gold-counter large">
+              <span class="gold-svg" data-icon="gold"></span>
+              <span id="upgrade-gold-display" class="gold-val">0</span>
+            </div>
+            <button id="btn-upgrade-close" class="saiyan-btn btn-ghost btn-sm">Quay lại</button>
+          </div>
+        </div>
+
+        <div class="armory-body">
+          <!-- Cột trái: Sidebar 5 danh mục -->
+          <aside class="armory-sidebar" id="upgrade-tabs"></aside>
+
+          <!-- Cột giữa: Danh sách thẻ nâng cấp -->
+          <main class="armory-content">
+            <div id="upgrade-category-header" class="category-header"></div>
+            <div id="upgrade-list" class="upgrade-cards-grid"></div>
+          </main>
+
+          <!-- Cột phải: Character Preview & Live Stats -->
+          <aside class="armory-preview">
+            <div class="preview-stage">
+              <div id="preview-aura" class="preview-aura"></div>
+              <img id="preview-char-img" src="assets/characters/goku/base/idle.png" alt="Goku Preview" class="preview-sprite" />
+            </div>
+            <div class="preview-info">
+              <div class="preview-name-row">
+                <h3 id="preview-char-name">Son Goku</h3>
+                <span id="preview-form-badge" class="form-badge">Base</span>
+              </div>
+              <p id="preview-char-title" class="preview-sub">Chiến Binh Saiyan</p>
+              <div id="preview-stats" class="preview-stats-list"></div>
+            </div>
+          </aside>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 5. SETTINGS (4 NHÓM + XÁC NHẬN XÓA 2 BƯỚC) ==================== -->
+    <section id="screen-settings" class="screen modal-screen">
+      <div class="angular-panel settings-panel">
+        <div class="armory-header">
+          <div class="armory-title-group">
+            <span class="armory-kicker">SYSTEM CONFIG</span>
+            <h2>Cài đặt trò chơi</h2>
+          </div>
+          <button id="btn-settings-close" class="saiyan-btn btn-ghost btn-sm">Đóng</button>
+        </div>
+
+        <div class="settings-scroll">
+          <!-- Group 1: Audio -->
+          <div class="settings-group">
+            <h3 class="settings-group-title">Audio — Âm thanh</h3>
+            <div class="setting-row">
+              <div class="setting-info">
+                <label for="opt-music">Nhạc nền chiến đấu</label>
+                <small>Điều chỉnh âm lượng BGM</small>
+              </div>
+              <div class="setting-control">
+                <input type="range" id="opt-music" class="saiyan-slider" min="0" max="100" value="50" />
+                <span id="opt-music-val" class="slider-val">50%</span>
+              </div>
+            </div>
+            <div class="setting-row">
+              <div class="setting-info">
+                <label for="opt-sfx">Hiệu ứng chiến đấu (SFX)</label>
+                <small>Tiếng đấm, Chưởng Atomic, biến hình</small>
+              </div>
+              <div class="setting-control">
+                <input type="range" id="opt-sfx" class="saiyan-slider" min="0" max="100" value="75" />
+                <span id="opt-sfx-val" class="slider-val">75%</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Group 2: Controls -->
+          <div class="settings-group">
+            <h3 class="settings-group-title">Controls — Điều khiển</h3>
+            <div class="setting-row">
+              <div class="setting-info">
+                <label for="opt-controls">Phím đấm hai phía</label>
+                <small>Chọn cụm phím phù hợp với bàn phím laptop</small>
+              </div>
+              <select id="opt-controls" class="saiyan-select">
+                <option value="both">Cả hai (A/D và ←/→)</option>
+                <option value="wasd">Chỉ WASD (A / D)</option>
+                <option value="arrows">Chỉ Mũi tên (← / →)</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Group 3: Display -->
+          <div class="settings-group">
+            <h3 class="settings-group-title">Display — Hiển thị</h3>
+            <div class="setting-row">
+              <div class="setting-info">
+                <label for="opt-shake">Rung màn hình khi tung đòn mạnh</label>
+                <small>Tắt nếu bạn muốn khung hình ổn định hoàn toàn</small>
+              </div>
+              <label class="saiyan-toggle">
+                <input type="checkbox" id="opt-shake" checked />
+                <span class="toggle-track"></span>
+              </label>
+            </div>
+            <div class="setting-row">
+              <div class="setting-info">
+                <label>Chế độ toàn màn hình (Fullscreen)</label>
+                <small>Tối ưu cho độ phân giải 16:9</small>
+              </div>
+              <button id="btn-fullscreen" class="saiyan-btn btn-secondary btn-sm">Bật toàn màn hình</button>
+            </div>
+          </div>
+
+          <!-- Group 4: Game Data -->
+          <div class="settings-group danger-group">
+            <h3 class="settings-group-title">Game Data — Dữ liệu lưu</h3>
+            <div class="setting-row">
+              <div class="setting-info">
+                <label>Quay về màn hình chính</label>
+                <small>Tiến trình vàng và nâng cấp được tự động lưu</small>
+              </div>
+              <button id="btn-settings-menu" class="saiyan-btn btn-ghost btn-sm">Menu chính</button>
+            </div>
+            <div class="setting-row">
+              <div class="setting-info">
+                <label>Xóa toàn bộ dữ liệu lưu</label>
+                <small id="reset-save-hint">Cảnh báo: Không thể hoàn tác sau khi xác nhận lần hai.</small>
+              </div>
+              <div class="reset-actions">
+                <button id="btn-reset-save" class="saiyan-btn btn-danger btn-sm">Xóa dữ liệu</button>
+                <button id="btn-reset-cancel" class="saiyan-btn btn-ghost btn-sm hidden">Hủy</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 6. GAME OVER ==================== -->
+    <section id="screen-gameover" class="screen modal-screen gameover-backdrop">
+      <div class="angular-panel gameover-panel">
+        <div class="gameover-visual">
+          <div class="gameover-red-aura"></div>
+          <img src="assets/characters/goku/base/idle.png" alt="Goku thất bại" class="gameover-goku" />
+        </div>
+
+        <div class="gameover-content">
+          <div class="result-eyebrow danger">TRẬN CHIẾN KẾT THÚC</div>
+          <h2 class="gameover-title">GAME OVER</h2>
+          <p class="gameover-note">Vàng và toàn bộ nâng cấp đã mở vẫn được giữ nguyên.</p>
+
+          <div class="result-metrics-row single-row">
+            <div class="metric-item">
+              <span class="metric-label">Ải đạt được</span>
+              <strong id="go-stage" class="metric-val">1</strong>
+            </div>
+            <div class="metric-divider"></div>
+            <div class="metric-item">
+              <span class="metric-label">Vàng màn này</span>
+              <strong id="go-gold" class="metric-val gold">+0</strong>
+            </div>
+            <div class="metric-divider"></div>
+            <div class="metric-item">
+              <span class="metric-label">Tổng vàng</span>
+              <strong id="go-total-gold" class="metric-val">0</strong>
+            </div>
+          </div>
+
+          <div class="gameover-cta-row">
+            <button id="btn-go-retry" class="saiyan-btn btn-primary btn-lg">Chơi lại ải này</button>
+            <button id="btn-go-upgrade" class="saiyan-btn btn-cyan">Nâng cấp</button>
+            <button id="btn-go-menu" class="saiyan-btn btn-ghost">Menu chính</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 7. PAUSE OVERLAY ==================== -->
+    <section id="screen-pause" class="screen modal-screen">
+      <div class="angular-panel pause-panel">
+        <div class="armory-kicker">PAUSED</div>
+        <h2 class="pause-title">Tạm dừng trận đấu</h2>
+        <div class="pause-actions">
+          <button id="btn-pause-resume" class="saiyan-btn btn-primary">Tiếp tục chiến đấu</button>
+          <button id="btn-pause-settings" class="saiyan-btn btn-secondary">Cài đặt</button>
+          <button id="btn-pause-menu" class="saiyan-btn btn-ghost">Thoát ra Menu</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script type="module" src="src/main.js?v=5"></script>
+</body>
+</html>

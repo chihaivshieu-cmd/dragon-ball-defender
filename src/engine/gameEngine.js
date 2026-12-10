@@ -1,0 +1,1320 @@
+/**
+ * GameEngine — Core 60 FPS 2D Anime Action Engine
+ * - Cơ chế chiến đấu hai phía (Two-Side Defender)
+ * - Kỹ năng 1: Chưởng Atomic (I Am Atomic) quét 2 phía & nổ cầu nguyên tử tím
+ * - Kỹ năng 2: Kaioken
+ * - Kỹ năng 3: Biến hình Super Saiyan 1
+ * - Hệ thống 3 Wave / Ải & Boss Frieza (Ải 10) có cảnh báo + phản công
+ */
+import { CHARACTERS } from '../data/characters.js';
+import { SKILLS } from '../data/skills.js';
+import { ENEMY_TYPES, BOSSES, getStageConfig } from '../data/stages.js';
+import { CharacterAnimationController } from './animationController.js';
+import { VFXEngine } from './vfxEngine.js';
+
+export class GameEngine {
+  constructor(canvas, assets, saveManager, audio, callbacks) {
+    this.canvas = canvas;
+    this.ctx = canvas.getContext('2d');
+    this.assets = assets;
+    this.saveManager = saveManager;
+    this.audio = audio;
+    this.callbacks = callbacks;
+
+    this.anim = new CharacterAnimationController(assets);
+    this.vfx = new VFXEngine(assets);
+
+    // Logical virtual resolution (16:9 crisp anime canvas)
+    this.W = 1280;
+    this.H = 720;
+    this.groundY = 555;
+    this.centerX = this.W / 2;
+
+    this.running = false;
+    this.paused = false;
+    this.rafId = null;
+    this.lastTime = 0;
+
+    this.state = 'idle'; // 'playing' | 'stage_clear' | 'game_over'
+    this.stageConfig = null;
+    this.stageNum = 1;
+    this.waveIndex = 0;
+    this.stageGoldEarned = 0;
+
+    // Visual juice
+    this.shakeTime = 0;
+    this.shakeIntensity = 0;
+    this.redFlash = 0;
+    this.whiteFlash = 0;
+    this.atomicFx = null;    // { timer, duration, phase, hitApplied }
+    this.ssjSplashTimer = 0; // hiện splash SSJ ngắn khi biến hình
+
+    // Entities
+    this.player = null;
+    this.enemies = [];
+    this.particles = [];
+    this.popups = [];
+    this.slashArcs = [];
+    this.telegraphs = [];    // báo hiệu trước khi quái xuất hiện ở rìa màn hình
+    this.boss = null;
+
+    // Wave spawner
+    this.waveRemainingToSpawn = 0;
+    this.spawnTimer = 0;
+    this.waveBannerTimer = 0;
+    this.waveBannerText = '';
+    this.stageClearDelay = 0;
+  }
+
+  async init() {
+    await this.anim.loadCharacter(this.saveManager.data.selectedCharacter || 'goku');
+  }
+
+  getPlayerStats() {
+    const char = CHARACTERS[this.saveManager.data.selectedCharacter] || CHARACTERS.goku;
+    const up = this.saveManager.data.upgrades;
+    const base = char.baseStats;
+    return {
+      maxHearts: Math.min(5, base.maxHearts + (up.max_hearts || 0)),
+      attackCooldown: Math.max(0.14, base.attackCooldown * (1 - (up.attack_speed || 0) * 0.07)),
+      hitDelay: base.hitDelay,
+      attackRange: base.attackRange + (up.attack_range || 0) * 22,
+      bossDamage: base.bossDamage * (1 + (up.boss_damage || 0) * 0.25),
+      pierceCount: 1 + (up.pierce_punch || 0),
+      maxKi: base.maxKi,
+      kiRegenMult: 1 + (up.ki_regen || 0) * 0.2,
+      kiPerKill: base.kiPerKill * (1 + (up.ki_regen || 0) * 0.2),
+      kiRegenPerSec: base.kiRegenPerSec * (1 + (up.ki_regen || 0) * 0.2),
+      invulnDuration: base.invulnDuration + (up.invuln_time || 0) * 0.25,
+    };
+  }
+
+  startStage(stageNum) {
+    this.stageNum = stageNum;
+    this.stageConfig = getStageConfig(stageNum);
+    this.state = 'playing';
+    this.paused = false;
+    this.stageGoldEarned = 0;
+    this.stageClearDelay = 0;
+
+    const stats = this.getPlayerStats();
+    this.player = {
+      x: this.centerX,
+      y: this.groundY,
+      facing: 1, // 1 = phải, -1 = trái
+      hearts: stats.maxHearts,
+      maxHearts: stats.maxHearts,
+      ki: 50, // Bắt đầu với 50 Ki để người chơi có thể thử ngay Chưởng Atomic!
+      maxKi: stats.maxKi,
+      combo: 0,
+      comboTimer: 0,
+      attackCooldownTimer: 0,
+      punchAnimTimer: 0,
+      pendingHit: null, // { timer, side }
+      invulnTimer: 0,
+      hurtTimer: 0,
+      kaiokenTimer: 0,
+      ssjTimer: 0,
+      cooldowns: { atomic: 0, kaioken: 0, ssj1: 0 },
+      stats,
+    };
+
+    this.enemies = [];
+    this.particles = [];
+    this.popups = [];
+    this.slashArcs = [];
+    this.telegraphs = [];
+    this.atomicFx = null;
+    this.ssjSplashTimer = 0;
+    this.boss = null;
+    this.vfx.clear();
+    this.anim.setForm('base');
+    this.anim.setDirection(1);
+    this.anim.playIdle();
+
+    if (this.stageConfig.isBoss) {
+      this._initBoss(this.stageConfig.bossId);
+      this.audio.startBGM(true);
+    } else {
+      this.waveIndex = 0;
+      this._startWave(0);
+      this.audio.startBGM(false);
+    }
+
+    this._emitHud();
+    this._emitSkills();
+
+    if (!this.running) {
+      this.running = true;
+      this.lastTime = performance.now();
+      this.rafId = requestAnimationFrame((t) => this._loop(t));
+    }
+  }
+
+  stop() {
+    this.running = false;
+    this.paused = false;
+    this.audio.stopBGM();
+    if (this.rafId) {
+      cancelAnimationFrame(this.rafId);
+      this.rafId = null;
+    }
+  }
+
+  setPaused(val) {
+    this.paused = val;
+    if (!val) {
+      this.lastTime = performance.now();
+    }
+  }
+
+  _startWave(idx) {
+    this.waveIndex = idx;
+    const wave = this.stageConfig.waves[idx];
+    this.waveRemainingToSpawn = wave.count;
+    this.spawnTimer = 0.7;
+    this.waveBannerText = `ẢI ${this.stageNum} — WAVE ${idx + 1}/${this.stageConfig.waves.length}`;
+    this.waveBannerTimer = 1.8;
+    this._emitHud();
+  }
+
+  _initBoss(bossId) {
+    const def = BOSSES[bossId] || BOSSES.frieza;
+    const scaleHp = 100; // GDD: Boss sử dụng thanh máu 100%
+    this.boss = {
+      def,
+      name: def.name,
+      hp: scaleHp,
+      maxHp: scaleHp,
+      side: 1, // bắt đầu ở bên phải Goku
+      x: this.centerX + 260,
+      y: this.groundY - 25,
+      targetX: this.centerX + 220,
+      state: 'idle', // idle | warning | attack | recovery | stagger | defeated
+      stateTimer: 1.5,
+      phaseIndex: 0,
+      hitFlash: 0,
+      comboLeft: 0,
+      dashProgress: 0,
+    };
+    this.waveBannerText = `BOSS: ${def.name}`;
+    this.waveBannerTimer = 2.4;
+    this.audio.playBossWarning();
+    if (this.callbacks.onBossUpdate) {
+      this.callbacks.onBossUpdate(this.boss);
+    }
+  }
+
+  // ==================== INPUT ACTIONS ====================
+  attack(side) {
+    if (this.state !== 'playing' || this.paused || !this.player) return;
+    if (this.player.attackCooldownTimer > 0) return;
+
+    const p = this.player;
+    p.facing = side;
+
+    let cd = p.stats.attackCooldown;
+    if (p.kaiokenTimer > 0) cd /= SKILLS.kaioken.attackSpeedMult;
+    if (p.ssjTimer > 0) cd /= SKILLS.ssj1.attackSpeedMult;
+
+    p.attackCooldownTimer = Math.max(0.11, cd);
+    p.punchAnimTimer = 0.22;
+    p.pendingHit = { timer: p.stats.hitDelay, side };
+
+    // Chuyển trạng thái animation đấm trái/phải qua CharacterAnimationController
+    this.anim.playPunch(side, 0.22);
+
+    // Hiệu ứng luồng xung lực đấm HD (ion_thruster_loop_sheet_2048.png)
+    this.vfx.spawn('punch_thruster', p.x + side * 92, p.y - 145, {
+      size: 165,
+      flipX: side === -1,
+      alpha: 0.85,
+      layer: 'front',
+    });
+
+    // Vệt đấm anime
+    this.slashArcs.push({
+      x: p.x + side * 82,
+      y: p.y - 145,
+      side,
+      timer: 0.18,
+      maxTimer: 0.18,
+      color: p.ssjTimer > 0 ? '#ffd700' : p.kaiokenTimer > 0 ? '#ff3d3d' : '#32cfff',
+    });
+  }
+
+  castSkill(skillId) {
+    if (this.state !== 'playing' || this.paused || !this.player) return false;
+    const skill = SKILLS[skillId];
+    if (!skill) return false;
+
+    const up = this.saveManager.data.upgrades;
+    const isUnlocked =
+      skill.unlockedByDefault ||
+      (skillId === 'kaioken' && (up.skill_kaioken || 0) > 0) ||
+      (skillId === 'ssj1' && (up.skill_ssj1 || 0) > 0);
+
+    if (!isUnlocked) {
+      this._spawnPopup(this.centerX, this.groundY - 210, 'CHƯA MỞ KHÓA!', '#94a3b8', 22);
+      return false;
+    }
+
+    const p = this.player;
+    if (p.cooldowns[skillId] > 0) return false;
+    if (p.ki < skill.kiCost) {
+      this._spawnPopup(this.centerX, this.groundY - 210, 'KHÔNG ĐỦ KI!', '#38bdf8', 22);
+      return false;
+    }
+
+    p.ki = Math.max(0, p.ki - skill.kiCost);
+
+    if (skillId === 'atomic') {
+      const lv = up.skill_atomic || 0;
+      const cd = Math.max(4.5, skill.cooldown - lv * 0.7);
+      p.cooldowns.atomic = cd;
+      this.atomicFx = {
+        timer: 0,
+        duration: skill.duration,
+        hitApplied: false,
+        bossDmg: skill.bossDamage + lv * 4,
+      };
+      this.anim.playSkillCast(skill.duration * 0.72);
+      this.vfx.spawn('magic_missile', this.centerX - 110, this.groundY - 145, {
+        size: 190, vx: -420, flipX: true, layer: 'front',
+      });
+      this.vfx.spawn('magic_missile', this.centerX + 110, this.groundY - 145, {
+        size: 190, vx: 420, flipX: false, layer: 'front',
+      });
+      this.audio.playAtomic();
+      this._addShake(0.85, 16);
+      this._spawnPopup(this.centerX, this.groundY - 285, 'I AM ATOMIC!', '#e040fb', 34);
+    } else if (skillId === 'kaioken') {
+      const lv = Math.max(1, up.skill_kaioken || 1);
+      p.cooldowns.kaioken = skill.cooldown;
+      p.kaiokenTimer = skill.duration + (lv - 1) * 1.2;
+      this.vfx.spawn('level_up_burst', p.x, p.y - 140, { size: 320, layer: 'front' });
+      this.audio.playKaioken();
+      this._addShake(0.3, 8);
+      this._spawnBurst(p.x, p.y - 135, '#ff1744', 24);
+      this._spawnPopup(this.centerX, this.groundY - 270, 'KAIOKEN!', '#ff5252', 30);
+    } else if (skillId === 'ssj1') {
+      const lv = Math.max(1, up.skill_ssj1 || 1);
+      p.cooldowns.ssj1 = skill.cooldown;
+      p.ssjTimer = skill.duration + (lv - 1) * 2.5;
+      this.ssjSplashTimer = 0.65;
+      this.whiteFlash = 0.7;
+      this.anim.playTransformation(0.75);
+      this.vfx.spawn('level_up_burst', p.x, p.y - 150, { size: 380, layer: 'front' });
+      this.audio.playTransform();
+      this._addShake(0.55, 13);
+      this._spawnBurst(p.x, p.y - 140, '#ffd700', 36);
+      this._spawnPopup(this.centerX, this.groundY - 285, 'SUPER SAIYAN!', '#ffd700', 34);
+    }
+
+    this._emitHud();
+    this._emitSkills();
+    return true;
+  }
+
+  // ==================== UPDATE LOOP ====================
+  _loop(now) {
+    if (!this.running) return;
+    const dt = Math.min(0.05, (now - this.lastTime) / 1000);
+    this.lastTime = now;
+
+    if (!this.paused) {
+      this._update(dt);
+    }
+    this._render();
+    this.rafId = requestAnimationFrame((t) => this._loop(t));
+  }
+
+  _update(dt) {
+    if (this.state !== 'playing') return;
+
+    const p = this.player;
+
+    // Timers
+    if (this.shakeTime > 0) this.shakeTime = Math.max(0, this.shakeTime - dt);
+    if (this.redFlash > 0) this.redFlash = Math.max(0, this.redFlash - dt * 2.4);
+    if (this.whiteFlash > 0) this.whiteFlash = Math.max(0, this.whiteFlash - dt * 2.2);
+    if (this.waveBannerTimer > 0) this.waveBannerTimer = Math.max(0, this.waveBannerTimer - dt);
+    if (this.ssjSplashTimer > 0) this.ssjSplashTimer = Math.max(0, this.ssjSplashTimer - dt);
+
+    // Player timers
+    if (p.attackCooldownTimer > 0) p.attackCooldownTimer = Math.max(0, p.attackCooldownTimer - dt);
+    if (p.punchAnimTimer > 0) p.punchAnimTimer = Math.max(0, p.punchAnimTimer - dt);
+    if (p.invulnTimer > 0) p.invulnTimer = Math.max(0, p.invulnTimer - dt);
+    if (p.hurtTimer > 0) p.hurtTimer = Math.max(0, p.hurtTimer - dt);
+    if (p.kaiokenTimer > 0) p.kaiokenTimer = Math.max(0, p.kaiokenTimer - dt);
+    if (p.ssjTimer > 0) {
+      p.ssjTimer = Math.max(0, p.ssjTimer - dt);
+      if (p.ssjTimer === 0) this.anim.setForm('base');
+    }
+    this.anim.update(dt);
+    this.vfx.update(dt);
+    if (p.comboTimer > 0) {
+      p.comboTimer -= dt;
+      if (p.comboTimer <= 0) p.combo = 0;
+    }
+
+    // Skill cooldowns & passive Ki regen
+    let skillChanged = false;
+    for (const k of Object.keys(p.cooldowns)) {
+      if (p.cooldowns[k] > 0) {
+        p.cooldowns[k] = Math.max(0, p.cooldowns[k] - dt);
+        skillChanged = true;
+      }
+    }
+    p.ki = Math.min(p.maxKi, p.ki + p.stats.kiRegenPerSec * dt);
+
+    // Pending punch hit detection (at animation impact frame)
+    if (p.pendingHit) {
+      p.pendingHit.timer -= dt;
+      if (p.pendingHit.timer <= 0) {
+        const hitSide = p.pendingHit.side;
+        p.pendingHit = null;
+        this._resolvePunchHit(hitSide);
+      }
+    }
+
+    // Atomic skill effect update
+    if (this.atomicFx) {
+      this.atomicFx.timer += dt;
+      // Trigger detonation damage at 0.35s
+      if (!this.atomicFx.hitApplied && this.atomicFx.timer >= 0.35) {
+        this.atomicFx.hitApplied = true;
+        this._triggerAtomicExplosion(this.atomicFx.bossDmg);
+      }
+      if (this.atomicFx.timer >= this.atomicFx.duration) {
+        this.atomicFx = null;
+      }
+    }
+
+    // Update regular waves or Boss
+    if (this.stageConfig.isBoss) {
+      this._updateBoss(dt);
+    } else {
+      this._updateWaveSpawner(dt);
+      this._updateEnemies(dt);
+    }
+
+    // Update visual effects
+    this._updateParticles(dt);
+    this._updatePopups(dt);
+    this._updateSlashArcs(dt);
+    this._updateTelegraphs(dt);
+
+    // Emit HUD smoothly
+    this._emitHud();
+    if (skillChanged || p.kaiokenTimer > 0 || p.ssjTimer > 0 || true) {
+      this._emitSkills();
+    }
+  }
+
+  _resolvePunchHit(side) {
+    const p = this.player;
+    let range = p.stats.attackRange;
+    if (p.kaiokenTimer > 0) range += SKILLS.kaioken.rangeBonus;
+    if (p.ssjTimer > 0) range += 28;
+
+    // 1. Boss Battle hit check
+    if (this.boss && this.boss.state !== 'defeated') {
+      const b = this.boss;
+      if (b.side === side) {
+        // Phản công đúng thời điểm khi Boss đang Warning hoặc Attack!
+        if (b.state === 'warning' || b.state === 'attack') {
+          let dmg = p.stats.bossDamage * 2.1;
+          if (p.kaiokenTimer > 0) dmg *= SKILLS.kaioken.bossDamageMult;
+          if (p.ssjTimer > 0) dmg *= SKILLS.ssj1.bossDamageMult;
+          this._damageBoss(dmg, true);
+          b.state = 'stagger';
+          b.stateTimer = 1.4;
+          b.dashProgress = 0;
+          this.audio.playCounter();
+          this._addShake(0.28, 12);
+          this._spawnPopup(b.x, b.y - 170, 'PHẢN CÔNG!', '#ffd700', 30);
+          this._addCombo(2);
+          return;
+        }
+        // Đánh thường lên Boss khi ở tầm đánh
+        const dist = Math.abs(b.x - p.x);
+        if (dist <= range + 95) {
+          let dmg = p.stats.bossDamage;
+          if (p.kaiokenTimer > 0) dmg *= SKILLS.kaioken.bossDamageMult;
+          if (p.ssjTimer > 0) dmg *= SKILLS.ssj1.bossDamageMult;
+          if (b.state === 'stagger') dmg *= 1.35;
+          this._damageBoss(dmg, false);
+          this.audio.playPunchHit();
+          this._addShake(0.12, 6);
+          this._addCombo(1);
+          return;
+        }
+      }
+      this.audio.playPunchMiss();
+      return;
+    }
+
+    // 2. Regular enemies hit check (strictly on the punched side)
+    const candidates = this.enemies
+      .filter((e) => e.alive && e.side === side && Math.abs(e.x - p.x) <= range)
+      .sort((a, b) => Math.abs(a.x - p.x) - Math.abs(b.x - p.x));
+
+    if (candidates.length === 0) {
+      this.audio.playPunchMiss();
+      return;
+    }
+
+    const maxHits = p.ssjTimer > 0 ? Math.max(3, p.stats.pierceCount + 1) : p.stats.pierceCount;
+    const targets = candidates.slice(0, maxHits);
+
+    for (const enemy of targets) {
+      this._killEnemy(enemy);
+    }
+    this.audio.playPunchHit();
+    this._addShake(0.1, 5);
+  }
+
+  _triggerAtomicExplosion(bossDmg) {
+    this.whiteFlash = 0.55;
+    this._addShake(0.7, 18);
+
+    // Vaporize all active enemies on BOTH sides!
+    const aliveEnemies = this.enemies.filter((e) => e.alive);
+    for (const enemy of aliveEnemies) {
+      this._killEnemy(enemy, '#e040fb');
+    }
+
+    // Huge damage to Boss if in Boss Battle
+    if (this.boss && this.boss.state !== 'defeated') {
+      let dmg = bossDmg;
+      if (this.player.ssjTimer > 0) dmg *= 1.25;
+      this._damageBoss(dmg, true);
+      if (this.boss.state !== 'defeated') {
+        this.boss.state = 'stagger';
+        this.boss.stateTimer = 1.6;
+      }
+    }
+
+    // Massive violet-cyan shockwave particles
+    for (let i = 0; i < 75; i++) {
+      const ang = Math.random() * Math.PI * 2;
+      const spd = 220 + Math.random() * 680;
+      this.particles.push({
+        x: this.centerX,
+        y: this.groundY - 95,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd,
+        size: 4 + Math.random() * 9,
+        color: i % 3 === 0 ? '#00e5ff' : i % 2 === 0 ? '#e040fb' : '#ffffff',
+        life: 0.45 + Math.random() * 0.55,
+        maxLife: 1.0,
+      });
+    }
+  }
+
+  _killEnemy(enemy, fxColor = '#ffb300') {
+    enemy.alive = false;
+    const p = this.player;
+    this._addCombo(1);
+
+    const comboBonus = p.combo >= 10 ? 2 : p.combo >= 5 ? 1 : 0;
+    const goldGain = enemy.def.gold + comboBonus;
+    this.stageGoldEarned += goldGain;
+    this.saveManager.data.gold += goldGain;
+    this.saveManager.data.totalKills += 1;
+
+    p.ki = Math.min(p.maxKi, p.ki + p.stats.kiPerKill);
+
+    // HD 512px Hit Spark + Explosion Sprite Sheet VFX
+    this.vfx.spawn('hit_spark_hd', enemy.x, enemy.y - 115, { size: 220, layer: 'front' });
+    this.vfx.spawn('explosion_hd', enemy.x, enemy.y - 105, { size: 250, layer: 'front' });
+    this._spawnBurst(enemy.x, enemy.y - 95, fxColor, 14);
+    this._spawnPopup(enemy.x, enemy.y - 155, `+${goldGain}G`, '#ffd700', 22);
+  }
+
+  _addCombo(amount) {
+    const p = this.player;
+    p.combo += amount;
+    p.comboTimer = 2.6;
+    if (p.combo > this.saveManager.data.bestCombo) {
+      this.saveManager.data.bestCombo = p.combo;
+    }
+  }
+
+  _damagePlayer() {
+    const p = this.player;
+    if (p.invulnTimer > 0) return;
+
+    p.hearts = Math.max(0, p.hearts - 1);
+    p.invulnTimer = p.stats.invulnDuration;
+    p.hurtTimer = 0.28;
+    p.combo = 0;
+    this.anim.playHurt(0.28);
+    this.redFlash = 0.75;
+    this._addShake(0.32, 11);
+    this.audio.playPlayerHurt();
+    this._spawnPopup(p.x, p.y - 245, '-1 ❤️', '#ff1744', 28);
+
+    if (p.hearts <= 0) {
+      this._triggerGameOver();
+    }
+  }
+
+  // ==================== WAVE & ENEMIES ====================
+  _updateWaveSpawner(dt) {
+    if (this.stageClearDelay > 0) {
+      this.stageClearDelay -= dt;
+      if (this.stageClearDelay <= 0) {
+        this._triggerStageClear();
+      }
+      return;
+    }
+
+    if (this.waveRemainingToSpawn > 0) {
+      this.spawnTimer -= dt;
+      if (this.spawnTimer <= 0) {
+        const wave = this.stageConfig.waves[this.waveIndex];
+        const side = Math.random() < 0.5 ? -1 : 1;
+        this._spawnEnemy(side);
+        this.waveRemainingToSpawn--;
+
+        // Có thể xuất hiện đồng thời 2 phía nhưng đảm bảo đủ khoảng cách để người chơi phản ứng
+        if (this.waveRemainingToSpawn > 0 && Math.random() < wave.dualChance) {
+          this._spawnEnemy(-side, 110); // lệch 110px để kịp đánh từng bên
+          this.waveRemainingToSpawn--;
+        }
+
+        const jitter = 0.85 + Math.random() * 0.3;
+        this.spawnTimer = wave.spawnInterval * jitter;
+      }
+    } else if (this.enemies.length === 0) {
+      // Xong wave hiện tại
+      if (this.waveIndex + 1 < this.stageConfig.waves.length) {
+        this._startWave(this.waveIndex + 1);
+      } else {
+        this.stageClearDelay = 0.7;
+      }
+    }
+  }
+
+  _spawnEnemy(side, extraOffset = 0) {
+    const pool = this.stageConfig.pool;
+    const typeId = pool[Math.floor(Math.random() * pool.length)];
+    const def = ENEMY_TYPES[typeId] || ENEMY_TYPES.frieza_soldier;
+    const speed = def.speed * this.stageConfig.speedMult * (0.94 + Math.random() * 0.12);
+
+    const startX = side === -1 ? -60 - extraOffset : this.W + 60 + extraOffset;
+    this.enemies.push({
+      def,
+      side,
+      x: startX,
+      y: this.groundY,
+      speed,
+      alive: true,
+      bobPhase: Math.random() * Math.PI * 2,
+    });
+
+    // Dấu hiệu báo trước ở mép màn hình
+    this.telegraphs.push({
+      side,
+      timer: 0.45,
+      maxTimer: 0.45,
+    });
+  }
+
+  _updateEnemies(dt) {
+    const dangerDist = 62;
+    for (const e of this.enemies) {
+      if (!e.alive) continue;
+      e.bobPhase += dt * 11;
+      e.x += -e.side * e.speed * dt;
+
+      if (Math.abs(e.x - this.centerX) <= dangerDist) {
+        e.alive = false;
+        this._damagePlayer();
+      }
+    }
+    this.enemies = this.enemies.filter((e) => e.alive);
+  }
+
+  // ==================== BOSS FRIEZA ====================
+  _updateBoss(dt) {
+    const b = this.boss;
+    if (!b) return;
+    if (b.hitFlash > 0) b.hitFlash = Math.max(0, b.hitFlash - dt * 4);
+
+    if (b.state === 'defeated') {
+      b.stateTimer -= dt;
+      if (b.stateTimer <= 0) {
+        this._triggerStageClear();
+      }
+      return;
+    }
+
+    // Xác định Phase theo % máu (100% / 70% / 35%)
+    const hpPct = (b.hp / b.maxHp) * 100;
+    let newPhase = 0;
+    if (hpPct <= 35) newPhase = 2;
+    else if (hpPct <= 70) newPhase = 1;
+    if (newPhase !== b.phaseIndex) {
+      b.phaseIndex = newPhase;
+      this.waveBannerText = `FRIEZA: ${b.def.phases[newPhase].name.toUpperCase()}`;
+      this.waveBannerTimer = 2.0;
+      this._addShake(0.45, 12);
+      this._spawnBurst(b.x, b.y - 100, '#c084fc', 32);
+      this.audio.playBossWarning();
+    }
+
+    const phase = b.def.phases[b.phaseIndex];
+    b.stateTimer -= dt;
+
+    // Di chuyển mượt về targetX
+    b.x += (b.targetX - b.x) * Math.min(1, dt * 8);
+
+    if (b.state === 'idle') {
+      b.targetX = this.centerX + b.side * 235;
+      if (b.stateTimer <= 0) {
+        // Có thể dịch chuyển sang phía đối diện
+        if (Math.random() < 0.58) {
+          this._spawnBurst(b.x, b.y - 90, '#a855f7', 14);
+          b.side = -b.side;
+          b.x = this.centerX + b.side * 340;
+          b.targetX = this.centerX + b.side * 235;
+        }
+        b.state = 'warning';
+        b.stateTimer = phase.warningTime;
+        b.comboLeft = phase.comboCount;
+        this.audio.playBossWarning();
+      }
+    } else if (b.state === 'warning') {
+      b.targetX = this.centerX + b.side * 210;
+      if (b.stateTimer <= 0) {
+        b.state = 'attack';
+        b.stateTimer = 0.28;
+      }
+    } else if (b.state === 'attack') {
+      b.targetX = this.centerX + b.side * 70;
+      if (b.stateTimer <= 0) {
+        // Người chơi không kịp phản công -> trúng đòn!
+        this._damagePlayer();
+        b.comboLeft--;
+        if (b.comboLeft > 0 && this.state === 'playing') {
+          b.side = -b.side;
+          b.x = this.centerX + b.side * 310;
+          b.state = 'warning';
+          b.stateTimer = phase.warningTime * 0.92;
+          this.audio.playBossWarning();
+        } else {
+          b.state = 'recovery';
+          b.stateTimer = 0.95;
+          b.targetX = this.centerX + b.side * 245;
+        }
+      }
+    } else if (b.state === 'recovery' || b.state === 'stagger') {
+      b.targetX = this.centerX + b.side * 245;
+      if (b.stateTimer <= 0) {
+        b.state = 'idle';
+        b.stateTimer = phase.attackInterval * 0.55;
+      }
+    }
+
+    if (this.callbacks.onBossUpdate) {
+      this.callbacks.onBossUpdate(b);
+    }
+  }
+
+  _damageBoss(dmg, isCrit = false) {
+    const b = this.boss;
+    if (!b || b.state === 'defeated') return;
+    b.hp = Math.max(0, b.hp - dmg);
+    b.hitFlash = 1.0;
+    this.player.ki = Math.min(this.player.maxKi, this.player.ki + (isCrit ? 12 : 6));
+    this.vfx.spawn('hit_spark_hd', b.x, b.y - 130, { size: isCrit ? 300 : 210, layer: 'front' });
+    this._spawnBurst(b.x, b.y - 115, isCrit ? '#ffd700' : '#32cfff', isCrit ? 20 : 10);
+    this._spawnPopup(b.x, b.y - 165, `-${Math.round(dmg)}%`, isCrit ? '#ffd700' : '#ffffff', isCrit ? 28 : 22);
+
+    if (b.hp <= 0) {
+      b.state = 'defeated';
+      b.stateTimer = 1.3;
+      this.whiteFlash = 0.7;
+      this._addShake(0.8, 16);
+      this._spawnBurst(b.x, b.y - 100, '#e040fb', 50);
+      this._spawnPopup(b.x, b.y - 160, 'BOSS DEFEATED!', '#ffd700', 36);
+      this.saveManager.data.bossDefeated = true;
+      // Mở khóa Super Saiyan 1 tự động sau khi hạ Boss ải 10!
+      if ((this.saveManager.data.upgrades.skill_ssj1 || 0) === 0) {
+        this.saveManager.data.upgrades.skill_ssj1 = 1;
+      }
+    }
+
+    if (this.callbacks.onBossUpdate) {
+      this.callbacks.onBossUpdate(b);
+    }
+  }
+
+  // ==================== END STATES ====================
+  _triggerStageClear() {
+    this.state = 'stage_clear';
+    this.anim.playVictory();
+    this.audio.stopBGM();
+    this.audio.playLevelComplete();
+
+    const bonus = this.stageConfig.rewardGold;
+    this.stageGoldEarned += bonus;
+    this.saveManager.data.gold += bonus;
+
+    if (this.stageNum + 1 > this.saveManager.data.highestStage) {
+      this.saveManager.data.highestStage = this.stageNum + 1;
+    }
+    this.saveManager.data.currentStage = this.stageNum + 1;
+    this.saveManager.save();
+
+    if (this.callbacks.onStageClear) {
+      this.callbacks.onStageClear({
+        stage: this.stageNum,
+        isBoss: this.stageConfig.isBoss,
+        goldEarned: this.stageGoldEarned,
+        stageBonus: bonus,
+        totalGold: this.saveManager.data.gold,
+        unlockedSSJ: this.stageConfig.isBoss && this.stageNum === 10,
+      });
+    }
+  }
+
+  _triggerGameOver() {
+    this.state = 'game_over';
+    this.audio.stopBGM();
+    this.saveManager.save();
+
+    if (this.callbacks.onGameOver) {
+      this.callbacks.onGameOver({
+        stage: this.stageNum,
+        goldEarned: this.stageGoldEarned,
+        totalGold: this.saveManager.data.gold,
+        bestCombo: this.saveManager.data.bestCombo,
+      });
+    }
+  }
+
+  // ==================== VFX HELPERS ====================
+  _addShake(time, intensity) {
+    if (this.saveManager.data.settings.screenShake === false) return;
+    this.shakeTime = Math.max(this.shakeTime, time);
+    this.shakeIntensity = Math.max(this.shakeIntensity, intensity);
+  }
+
+  _spawnBurst(x, y, color, count) {
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const spd = 90 + Math.random() * 340;
+      this.particles.push({
+        x,
+        y,
+        vx: Math.cos(a) * spd,
+        vy: Math.sin(a) * spd - 60,
+        size: 3 + Math.random() * 6,
+        color,
+        life: 0.25 + Math.random() * 0.35,
+        maxLife: 0.6,
+      });
+    }
+  }
+
+  _spawnPopup(x, y, text, color, size = 24) {
+    this.popups.push({ x, y, text, color, size, life: 0.9, maxLife: 0.9 });
+  }
+
+  _updateParticles(dt) {
+    for (const pt of this.particles) {
+      pt.x += pt.vx * dt;
+      pt.y += pt.vy * dt;
+      pt.vx *= 0.96;
+      pt.vy *= 0.96;
+      pt.life -= dt;
+    }
+    this.particles = this.particles.filter((pt) => pt.life > 0);
+  }
+
+  _updatePopups(dt) {
+    for (const pop of this.popups) {
+      pop.y -= 55 * dt;
+      pop.life -= dt;
+    }
+    this.popups = this.popups.filter((pop) => pop.life > 0);
+  }
+
+  _updateSlashArcs(dt) {
+    for (const arc of this.slashArcs) arc.timer -= dt;
+    this.slashArcs = this.slashArcs.filter((arc) => arc.timer > 0);
+  }
+
+  _updateTelegraphs(dt) {
+    for (const t of this.telegraphs) t.timer -= dt;
+    this.telegraphs = this.telegraphs.filter((t) => t.timer > 0);
+  }
+
+  // ==================== RENDER ====================
+  _render() {
+    const ctx = this.ctx;
+    ctx.save();
+
+    // Screen Shake
+    if (this.shakeTime > 0) {
+      const dx = (Math.random() * 2 - 1) * this.shakeIntensity;
+      const dy = (Math.random() * 2 - 1) * this.shakeIntensity;
+      ctx.translate(dx, dy);
+    }
+
+    // 1. Background
+    const bg = this.assets.get('bg_namek');
+    if (bg) {
+      ctx.drawImage(bg, 0, 0, this.W, this.H);
+      // Slight atmospheric vignette for high character readability
+      const grad = ctx.createLinearGradient(0, 0, 0, this.H);
+      grad.addColorStop(0, 'rgba(6, 12, 28, 0.32)');
+      grad.addColorStop(0.65, 'rgba(6, 12, 28, 0.08)');
+      grad.addColorStop(1, 'rgba(6, 12, 28, 0.45)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, this.W, this.H);
+    } else {
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(0, 0, this.W, this.H);
+    }
+
+    // Darken backdrop slightly during Atomic charge/detonation
+    if (this.atomicFx) {
+      const a = Math.sin((this.atomicFx.timer / this.atomicFx.duration) * Math.PI);
+      ctx.fillStyle = `rgba(18, 4, 38, ${0.65 * a})`;
+      ctx.fillRect(0, 0, this.W, this.H);
+    }
+
+    // 2. Ground Attack Range subtle indicator
+    this._renderGroundZone(ctx);
+
+    // 3. Edge Telegraphs (báo hiệu quái xuất hiện)
+    this._renderTelegraphs(ctx);
+
+    // 4. Enemies & Boss + Back VFX Layer
+    this.vfx.renderLayer(ctx, 'back');
+    this._renderEnemies(ctx);
+    if (this.boss) this._renderBoss(ctx);
+
+    // 5. Player (Goku ALWAYS fixed at center)
+    if (this.player) this._renderPlayer(ctx);
+
+    // 6. Front HD VFX Layer + Slash arcs + Atomic Explosion VFX
+    this.vfx.renderLayer(ctx, 'front');
+    this._renderSlashArcs(ctx);
+    if (this.atomicFx) this._renderAtomicEffect(ctx);
+
+    // 7. Particles & Popups
+    this._renderParticles(ctx);
+    this._renderPopups(ctx);
+
+    // 8. SSJ Transformation Brief Splash Overlay
+    if (this.ssjSplashTimer > 0) {
+      const splash = this.assets.get('goku_ssj1_splash');
+      if (splash) {
+        ctx.save();
+        ctx.globalAlpha = Math.min(0.85, this.ssjSplashTimer * 1.4);
+        ctx.drawImage(splash, 0, 0, this.W, this.H);
+        ctx.restore();
+      }
+    }
+
+    // 9. Wave / Boss Banner
+    if (this.waveBannerTimer > 0) {
+      const alpha = Math.min(1, this.waveBannerTimer * 1.5);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = 'rgba(10, 15, 30, 0.72)';
+      ctx.fillRect(0, 128, this.W, 64);
+      ctx.fillStyle = '#ffd700';
+      ctx.font = '900 34px "Segoe UI", Tahoma, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(this.waveBannerText, this.centerX, 160);
+      ctx.restore();
+    }
+
+    // 10. Screen Flashes
+    if (this.redFlash > 0) {
+      ctx.fillStyle = `rgba(255, 23, 68, ${this.redFlash * 0.45})`;
+      ctx.fillRect(0, 0, this.W, this.H);
+    }
+    if (this.whiteFlash > 0) {
+      ctx.fillStyle = `rgba(255, 255, 255, ${this.whiteFlash * 0.75})`;
+      ctx.fillRect(0, 0, this.W, this.H);
+    }
+
+    ctx.restore();
+  }
+
+  _renderGroundZone(ctx) {
+    if (!this.player) return;
+    let range = this.player.stats.attackRange;
+    if (this.player.kaiokenTimer > 0) range += SKILLS.kaioken.rangeBonus;
+    if (this.player.ssjTimer > 0) range += 28;
+
+    // Subtle ground attack zone markers (left & right reach)
+    ctx.save();
+    ctx.strokeStyle = 'rgba(255, 215, 0, 0.22)';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([8, 8]);
+    ctx.beginPath();
+    ctx.moveTo(this.centerX - range, this.groundY - 12);
+    ctx.lineTo(this.centerX - range, this.groundY + 18);
+    ctx.moveTo(this.centerX + range, this.groundY - 12);
+    ctx.lineTo(this.centerX + range, this.groundY + 18);
+    ctx.stroke();
+
+    // Ground ellipse under Goku
+    ctx.setLineDash([]);
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+    ctx.beginPath();
+    ctx.ellipse(this.centerX, this.groundY + 4, 56, 14, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  _renderPlayer(ctx) {
+    const p = this.player;
+    ctx.save();
+
+    // Blinking when invulnerable after hit
+    if (p.invulnTimer > 0 && Math.floor(p.invulnTimer * 18) % 2 === 0) {
+      ctx.globalAlpha = 0.45;
+    }
+
+    const isSSJ = p.ssjTimer > 0;
+    const isKaioken = p.kaiokenTimer > 0;
+
+    // 1. Vòng năng lượng dưới chân Goku (hover_pad_glow_loop_sheet_2048.png)
+    this.vfx.drawLoop(ctx, 'hover_pad_glow', p.x, p.y - 4, 190, 56, { alpha: 0.72 });
+
+    // 2. Hào quang HD Sprite Sheet phía sau Goku (không che nhân vật)
+    if (this.atomicFx) {
+      this.vfx.drawLoop(ctx, 'loading_ring', p.x, p.y - 150, 320, 320, { alpha: 0.8 });
+      this.vfx.drawLoop(ctx, 'energy_orb', p.x, p.y - 155, 220, 220, { alpha: 0.75 });
+    } else if (isSSJ) {
+      this.vfx.drawLoop(ctx, 'qi_aura_hd', p.x, p.y - 155, 390, 390, { alpha: 0.88 });
+      this.vfx.drawLoop(ctx, 'plasma_bolt', p.x, p.y - 155, 310, 310, { alpha: 0.82 });
+    } else if (isKaioken) {
+      this.vfx.drawLoop(ctx, 'fire_loop_hd', p.x, p.y - 155, 370, 370, { alpha: 0.85 });
+      this.vfx.drawLoop(ctx, 'notification_pulse', p.x, p.y - 150, 260, 260, { alpha: 0.42 });
+    }
+
+    // 3. Render Goku qua CharacterAnimationController — luôn cố định tại centerX, chân neo chặt groundY
+    // Chiếm ~45% chiều cao vùng chiến đấu (315px / 720px)
+    this.anim.render(ctx, p.x, p.y, 315);
+
+    ctx.restore();
+  }
+
+  _drawAura(ctx, cx, cy, outerColor, innerColor, scale = 1) {
+    const t = performance.now() * 0.008;
+    ctx.save();
+    const r = (95 + Math.sin(t * 2) * 8) * scale;
+    const grad = ctx.createRadialGradient(cx, cy, r * 0.15, cx, cy, r);
+    grad.addColorStop(0, innerColor + 'cc');
+    grad.addColorStop(0.55, outerColor + '88');
+    grad.addColorStop(1, outerColor + '00');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, r * 0.8, r * 1.25, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Jagged anime energy sparks
+    ctx.strokeStyle = innerColor;
+    ctx.lineWidth = 2.5;
+    for (let i = 0; i < 4; i++) {
+      const ang = t + i * 1.57;
+      const sx = cx + Math.cos(ang) * 48 * scale;
+      const sy = cy + Math.sin(ang) * 72 * scale;
+      ctx.beginPath();
+      ctx.moveTo(sx, sy);
+      ctx.lineTo(sx + Math.cos(ang + 0.5) * 22, sy - 24);
+      ctx.lineTo(sx + Math.cos(ang - 0.4) * 14, sy - 46);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  _renderEnemies(ctx) {
+    for (const e of this.enemies) {
+      const img = this.assets.get(`enemy_${e.def.id}`);
+      const bob = Math.abs(Math.sin(e.bobPhase)) * 10;
+      const drawH = 185 * e.def.scale;
+
+      ctx.save();
+      // Shadow
+      ctx.fillStyle = 'rgba(0,0,0,0.35)';
+      ctx.beginPath();
+      ctx.ellipse(e.x, e.y + 4, 42, 11, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.translate(e.x, e.y - bob);
+      // Face toward Goku
+      ctx.scale(e.side === 1 ? -1 : 1, 1);
+
+      if (img) {
+        const drawW = drawH * (img.width / img.height);
+        ctx.drawImage(img, -drawW / 2, -drawH, drawW, drawH);
+      } else {
+        ctx.fillStyle = e.def.tint || '#7c3aed';
+        ctx.fillRect(-30, -150, 60, 150);
+      }
+      ctx.restore();
+    }
+  }
+
+  _renderBoss(ctx) {
+    const b = this.boss;
+    const img = this.assets.get('boss_frieza');
+    const floatY = Math.sin(performance.now() * 0.005) * 12;
+
+    ctx.save();
+    // Boss shadow
+    ctx.fillStyle = 'rgba(0,0,0,0.42)';
+    ctx.beginPath();
+    ctx.ellipse(b.x, this.groundY + 6, 68, 16, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Boss purple tyrant aura + HD warning pulse when preparing attack
+    this._drawAura(ctx, b.x, b.y - 125 + floatY, '#9333ea', '#e879f9', 1.2);
+    if (b.state === 'warning') {
+      this.vfx.drawLoop(ctx, 'notification_pulse', b.x, b.y - 135 + floatY, 320, 320, { alpha: 0.9 });
+    }
+
+    ctx.translate(b.x, b.y + floatY);
+    // Frieza sprite faces left by default; flip if on left side (-1)
+    ctx.scale(b.side === -1 ? -1 : 1, 1);
+
+    if (b.hitFlash > 0) {
+      ctx.filter = 'brightness(2.2)';
+    }
+
+    const drawH = 265;
+    if (img) {
+      const drawW = drawH * (img.width / img.height);
+      ctx.drawImage(img, -drawW / 2, -drawH, drawW, drawH);
+    } else {
+      ctx.fillStyle = '#c084fc';
+      ctx.fillRect(-55, -240, 110, 240);
+    }
+    ctx.restore();
+
+    // Cảnh báo phản công trực quan khi Boss chuẩn bị ra đòn!
+    if (b.state === 'warning') {
+      ctx.save();
+      const pulse = 0.8 + Math.sin(performance.now() * 0.035) * 0.2;
+      ctx.translate(b.x, b.y - 285);
+      ctx.scale(pulse, pulse);
+      ctx.fillStyle = 'rgba(220, 38, 38, 0.92)';
+      ctx.strokeStyle = '#ffd700';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.roundRect(-130, -28, 260, 50, 12);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '900 19px "Segoe UI", Tahoma, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      const hint = b.side === -1 ? '⚡ PHẢN CÔNG TRÁI [A / ←]' : '⚡ PHẢN CÔNG PHẢI [D / →]';
+      ctx.fillText(hint, 0, -2);
+      ctx.restore();
+    } else if (b.state === 'stagger') {
+      ctx.save();
+      ctx.fillStyle = '#ffd700';
+      ctx.font = '900 22px "Segoe UI", Tahoma, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('CHOÁNG! TẤN CÔNG NGAY!', b.x, b.y - 275);
+      ctx.restore();
+    }
+  }
+
+  _renderAtomicEffect(ctx) {
+    const fx = this.atomicFx;
+    const t = fx.timer;
+    const cx = this.centerX;
+    const cy = this.groundY - 95;
+
+    ctx.save();
+    if (t < 0.35) {
+      // Phase 1: Tụ cầu năng lượng nguyên tử + vòng quỹ đạo Atomic
+      const p = t / 0.35;
+      const r = 30 + p * 75;
+      const grad = ctx.createRadialGradient(cx, cy, 4, cx, cy, r);
+      grad.addColorStop(0, '#ffffff');
+      grad.addColorStop(0.45, '#e040fb');
+      grad.addColorStop(1, 'rgba(123, 31, 162, 0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Rotating atomic orbital rings
+      ctx.strokeStyle = '#00e5ff';
+      ctx.lineWidth = 3;
+      for (let i = 0; i < 3; i++) {
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate((i * Math.PI) / 3 + t * 8);
+        ctx.beginPath();
+        ctx.ellipse(0, 0, r * 1.45, r * 0.42, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+    } else {
+      // Phase 2: Bùng nổ cầu Atomic khổng lồ quét sạch 2 phía màn hình!
+      const p = (t - 0.35) / (fx.duration - 0.35);
+      const radius = 90 + Math.pow(p, 0.55) * 900;
+      const alpha = Math.max(0, 1 - Math.pow(p, 1.4));
+
+      // Glowing violet dome
+      const grad = ctx.createRadialGradient(cx, cy, radius * 0.12, cx, cy, radius);
+      grad.addColorStop(0, `rgba(255, 255, 255, ${alpha})`);
+      grad.addColorStop(0.35, `rgba(224, 64, 251, ${alpha * 0.88})`);
+      grad.addColorStop(0.7, `rgba(106, 27, 154, ${alpha * 0.58})`);
+      grad.addColorStop(1, 'rgba(74, 20, 140, 0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Bright outer atomic shockwave rings
+      ctx.strokeStyle = `rgba(0, 229, 255, ${alpha})`;
+      ctx.lineWidth = 8 * (1 - p * 0.6);
+      ctx.beginPath();
+      ctx.arc(cx, cy, radius * 0.92, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = `rgba(240, 171, 252, ${alpha})`;
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.arc(cx, cy, radius * 0.65, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  _renderSlashArcs(ctx) {
+    for (const arc of this.slashArcs) {
+      const p = arc.timer / arc.maxTimer;
+      ctx.save();
+      ctx.globalAlpha = p;
+      ctx.strokeStyle = arc.color;
+      ctx.lineWidth = 10 * p;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      if (arc.side === 1) {
+        ctx.arc(arc.x, arc.y, 70, -0.75, 0.75);
+      } else {
+        ctx.arc(arc.x, arc.y, 70, Math.PI - 0.75, Math.PI + 0.75);
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  _renderTelegraphs(ctx) {
+    for (const t of this.telegraphs) {
+      const a = t.timer / t.maxTimer;
+      const x = t.side === -1 ? 34 : this.W - 34;
+      ctx.save();
+      ctx.globalAlpha = a;
+      ctx.fillStyle = '#ff3d00';
+      ctx.beginPath();
+      ctx.arc(x, this.groundY - 90, 22, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '900 24px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('!', x, this.groundY - 89);
+      ctx.restore();
+    }
+  }
+
+  _renderParticles(ctx) {
+    for (const pt of this.particles) {
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
+      ctx.fillStyle = pt.color;
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  _renderPopups(ctx) {
+    for (const pop of this.popups) {
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, pop.life / pop.maxLife);
+      ctx.font = `900 ${pop.size}px "Segoe UI", Tahoma, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = 'rgba(0, 0, 0, 0.85)';
+      ctx.strokeText(pop.text, pop.x, pop.y);
+      ctx.fillStyle = pop.color;
+      ctx.fillText(pop.text, pop.x, pop.y);
+      ctx.restore();
+    }
+  }
+
+  _emitHud() {
+    if (!this.callbacks.onHudUpdate || !this.player) return;
+    this.callbacks.onHudUpdate({
+      stage: this.stageNum,
+      isBoss: this.stageConfig.isBoss,
+      wave: this.waveIndex + 1,
+      totalWaves: this.stageConfig.waves.length || 1,
+      gold: this.saveManager.data.gold,
+      hearts: this.player.hearts,
+      maxHearts: this.player.maxHearts,
+      ki: this.player.ki,
+      maxKi: this.player.maxKi,
+      combo: this.player.combo,
+      isSSJ: this.player.ssjTimer > 0,
+      ssjTimer: this.player.ssjTimer,
+      isKaioken: this.player.kaiokenTimer > 0,
+    });
+  }
+
+  _emitSkills() {
+    if (!this.callbacks.onSkillUpdate || !this.player) return;
+    const up = this.saveManager.data.upgrades;
+    const p = this.player;
+    const atomicMaxCd = Math.max(4.5, SKILLS.atomic.cooldown - (up.skill_atomic || 0) * 0.7);
+    this.callbacks.onSkillUpdate({
+      ki: p.ki,
+      skills: {
+        atomic: {
+          unlocked: true,
+          cooldown: p.cooldowns.atomic,
+          maxCooldown: atomicMaxCd,
+          kiCost: SKILLS.atomic.kiCost,
+          active: Boolean(this.atomicFx),
+        },
+        kaioken: {
+          unlocked: (up.skill_kaioken || 0) > 0,
+          cooldown: p.cooldowns.kaioken,
+          maxCooldown: SKILLS.kaioken.cooldown,
+          kiCost: SKILLS.kaioken.kiCost,
+          active: p.kaiokenTimer > 0,
+        },
+        ssj1: {
+          unlocked: (up.skill_ssj1 || 0) > 0,
+          cooldown: p.cooldowns.ssj1,
+          maxCooldown: SKILLS.ssj1.cooldown,
+          kiCost: SKILLS.ssj1.kiCost,
+          active: p.ssjTimer > 0,
+        },
+      },
+    });
+  }
+}

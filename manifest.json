@@ -1,0 +1,19 @@
+{
+  "name": "DRAGON BALL: TWO-SIDE DEFENDER",
+  "short_name": "DB Defender",
+  "description": "Game hành động 2D Anime đánh quái hai phía với Chưởng Atomic và Super Saiyan!",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#080E1B",
+  "theme_color": "#080E1B",
+  "icons": [
+    {
+      "src": "assets/skills/atomic_icon.png",
+      "sizes": "1024x1024",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
