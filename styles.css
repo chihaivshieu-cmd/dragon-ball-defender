@@ -15,18 +15,20 @@ html, body {
   color: var(--text-main);
   font-family: var(--font-body);
   overflow: hidden;
-  width: 100vw;
-  height: 100vh;
+  width: 100%;
+  height: 100%;
+  height: 100dvh;
   touch-action: manipulation;
   overscroll-behavior: none;
   -webkit-tap-highlight-color: transparent;
 }
 
-/* Full-bleed responsive container — no unintended black bars on 16:9 laptops */
+/* Fixed inset:0 luôn khớp 100% khung nhìn thực tế trên Chrome/Safari Mobile (không bị thanh địa chỉ đẩy tràn xuống dưới) */
 #game-shell {
-  position: relative;
-  width: 100vw;
-  height: 100vh;
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
   background: var(--bg-deep);
   overflow: hidden;
 }
@@ -287,7 +289,7 @@ kbd {
    2. GAMEPLAY CANVAS & ANIME BATTLE HUD
    ========================================================================== */
 #screen-game {
-  background: #050912;
+  background: #050912 url("assets/backgrounds/namek_stage.jpg") center/cover no-repeat;
   align-items: center;
   justify-content: center;
 }
@@ -295,7 +297,7 @@ kbd {
 #game-canvas {
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
   display: block;
 }
 
@@ -1391,29 +1393,62 @@ kbd {
   .hud-bottom { bottom: 16px; }
 }
 
-/* Điện thoại xoay ngang (Landscape Mobile) */
-@media (max-height: 520px) {
-  .menu-container { gap: 18px; height: 92vh; }
-  .menu-lead { font-size: 13px; line-height: 1.45; }
+/* Điện thoại xoay ngang (Landscape Mobile — kể cả khi còn thanh địa chỉ Chrome) */
+@media (max-height: 540px) {
+  .menu-container { gap: 18px; height: 92%; width: 94%; }
+  .title-main { font-size: clamp(28px, 5vw, 44px); }
+  .title-sub { font-size: clamp(14px, 2.2vw, 22px); }
+  .menu-lead { font-size: 12.5px; line-height: 1.4; }
+  .menu-actions { gap: 8px; margin-top: 2px; }
+  .saiyan-btn { padding: 9px 16px; font-size: 13px; }
+  .saiyan-btn.btn-lg { padding: 11px 20px; font-size: 14px; }
   .menu-keybar { display: none; }
   .menu-hero-caption { display: none; }
 
-  .hud-top { top: 8px; left: 14px; right: 14px; }
-  .hud-stage-num { font-size: 17px; }
-  .hud-bottom { bottom: 8px; left: 14px; right: 14px; }
-  .ki-hud-block { width: 175px; padding: 6px 10px; }
-  .skills-dock { gap: 14px; padding-bottom: 12px; }
-  .skill-orb { width: 54px; height: 54px; }
-  .skill-orb.atomic-orb { width: 64px; height: 64px; }
+  .hud-top { top: 8px; left: max(12px, env(safe-area-inset-left)); right: max(12px, env(safe-area-inset-right)); }
+  .hud-stage-num { font-size: 16px; }
+  .hud-wave-label { font-size: 10px; }
+  .stage-accent-line { height: 28px; }
+  .gold-counter { padding: 4px 10px; }
+  .gold-val { font-size: 14px; }
+  .hearts-row { padding: 4px 8px; gap: 3px; }
+  .heart-svg svg { width: 17px; height: 17px; }
+  .saiyan-icon-btn { width: 34px; height: 34px; }
+
+  .boss-hud { top: 48px; padding: 6px 12px; }
+  .boss-name, .boss-hp-pct { font-size: 12px; }
+
+  .hud-bottom {
+    bottom: max(10px, env(safe-area-inset-bottom));
+    left: max(12px, env(safe-area-inset-left));
+    right: max(12px, env(safe-area-inset-right));
+  }
+  .ki-hud-block { width: 155px; padding: 5px 10px; }
+  .ki-meta { font-size: 10px; margin-bottom: 4px; }
+  .ki-track { height: 8px; }
+
+  .skills-dock { gap: 14px; padding-bottom: 14px; }
+  .skill-orb { width: 48px; height: 48px; }
+  .skill-orb.atomic-orb { width: 58px; height: 58px; }
+  .orb-key { width: 18px; height: 18px; font-size: 10px; }
+  .orb-ki { font-size: 9px; padding: 1px 5px; }
+  .orb-cd-num { font-size: 16px; }
   .orb-label { font-size: 10px; bottom: -14px; }
 
-  .armory-panel { height: 95vh; padding: 12px 16px; }
-  .armory-body { grid-template-columns: 155px 1fr 190px; gap: 12px; }
-  .preview-stage { height: 120px; }
-  .preview-sprite { max-height: 112px; }
-  .gameover-panel { grid-template-columns: 130px 1fr; padding: 16px 20px; gap: 16px; }
-  .gameover-visual { height: 150px; }
-  .gameover-goku { max-height: 140px; }
+  .armory-panel { height: 95%; padding: 12px 16px; }
+  .armory-header { padding-bottom: 8px; margin-bottom: 10px; }
+  .armory-title-group h2 { font-size: 18px; }
+  .armory-body { grid-template-columns: 145px 1fr 180px; gap: 12px; }
+  .preview-stage { height: 110px; }
+  .preview-sprite { max-height: 104px; }
+  .gameover-panel { grid-template-columns: 120px 1fr; padding: 14px 18px; gap: 16px; }
+  .gameover-visual { height: 140px; }
+  .gameover-goku { max-height: 132px; }
+  .gameover-title { font-size: 28px; }
+  .stage-clear-panel { padding: 14px 18px; }
+  .result-heading { font-size: 22px; margin-bottom: 8px; }
+  .result-metrics-row { padding: 6px 16px; margin-bottom: 10px; }
+  .clear-card { padding: 12px; }
 }
 
 /* Điện thoại cầm dọc (Portrait Mobile) */

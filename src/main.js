@@ -332,7 +332,24 @@ function openSettings(fromScreen) {
 }
 
 // ==================== GAME FLOW ====================
+async function enterMobileLandscapeFullscreen() {
+  const isTouchDevice =
+    window.matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
+  if (!isTouchDevice) return;
+  try {
+    if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+      await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
+    }
+  } catch {}
+  try {
+    if (screen.orientation && screen.orientation.lock) {
+      await screen.orientation.lock('landscape');
+    }
+  } catch {}
+}
+
 function launchStage(stageNum) {
+  enterMobileLandscapeFullscreen();
   showScreen('game');
   engine.startStage(stageNum);
 }
