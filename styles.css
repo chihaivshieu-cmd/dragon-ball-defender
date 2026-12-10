@@ -1774,8 +1774,7 @@ body.mobile-compact .levelup-stat { font-size: 13px; margin: 3px 0 6px; }
 .menu-svg-ic {
   width: 17px;
   height: 17px;
-  filter: brightness(0) invert(1);
-  opacity: 0.92;
+  opacity: 0.94;
 }
 
 .notif-dot {
@@ -1873,7 +1872,6 @@ body.mobile-compact .levelup-stat { font-size: 13px; margin: 3px 0 6px; }
 .quest-icon-img {
   width: 28px;
   height: 28px;
-  filter: brightness(0) invert(1);
 }
 
 .quest-progress-bar {
